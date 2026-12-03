@@ -1,4 +1,5 @@
 import { EObject } from '@typemf/core';
+import { UnresolvedReference } from './proxy-resolutions.js';
 import { wellKnownEcoreId } from './well-known-ecore-id.js';
 
 /**
@@ -12,6 +13,8 @@ import { wellKnownEcoreId } from './well-known-ecore-id.js';
 export class WebviewObjectRegistry {
   private readonly hostIdByObject = new WeakMap<EObject, string>();
   private readonly objectByHostId = new Map<string, EObject>();
+  private readonly unresolvedByObject = new WeakMap<EObject, UnresolvedReference>();
+  private readonly readOnlyReasonByObject = new WeakMap<EObject, string>();
 
   /** Records that `obj` (just reconstructed by SnapshotSerializer) corresponds to `hostId`. */
   record(obj: EObject, hostId: string): void {
@@ -48,5 +51,29 @@ export class WebviewObjectRegistry {
    */
   objectFor(hostId: string): EObject | undefined {
     return this.objectByHostId.get(hostId);
+  }
+
+  /** Records that `obj` stands for a reference into another file the host could not resolve. */
+  recordUnresolved(obj: EObject, unresolved: UnresolvedReference): void {
+    this.unresolvedByObject.set(obj, unresolved);
+  }
+
+  /** Records that `obj` is not part of the edited document, so the editor must not change it. */
+  recordReadOnly(obj: EObject, reason: string): void {
+    this.readOnlyReasonByObject.set(obj, reason);
+  }
+
+  /**
+   * Why the editor must not change `obj`, or undefined if it may: one of Ecore's own elements, or
+   * an object the host reported as not part of the document (see readOnlyReason).
+   */
+  readOnlyReasonFor(obj: EObject): string | undefined {
+    if (wellKnownEcoreId(obj)) return 'It is part of Ecore itself.';
+    return this.readOnlyReasonByObject.get(obj);
+  }
+
+  /** The URI and reason, if `obj` stands for a reference the host could not resolve. */
+  unresolvedFor(obj: EObject): UnresolvedReference | undefined {
+    return this.unresolvedByObject.get(obj);
   }
 }

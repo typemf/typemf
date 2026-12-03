@@ -14,6 +14,10 @@ export class ResourceFactoryRegistryImpl implements ResourceFactoryRegistry {
     this.factoriesByProtocol.set(protocol, factory);
   }
 
+  getFileExtensions(): string[] {
+    return [...this.factoriesByExtension.keys()];
+  }
+
   getFactory(uri: URI): ResourceFactory | undefined {
     const extension = uri.getFileExtension();
     if (extension) {

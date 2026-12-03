@@ -163,7 +163,7 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
     const resource = resourceSet.createResource(URI.parse(uri.with({ fragment: '' }).toString()));
     resource.getContents().add(root);
 
-    return new InstanceDocument(uri, resourceSet, resource);
+    return new InstanceDocument(uri, resourceSet, resource, this.runtime.packageRegistry);
   }
 
   /**
@@ -235,7 +235,7 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
       }
     }
 
-    const document = new InstanceDocument(uri, resourceSet, resource);
+    const document = new InstanceDocument(uri, resourceSet, resource, this.runtime.packageRegistry);
     // A restored backup already differs from the file on disk.
     if (restoringFromBackup) document.history = new EditHistory(true);
     // An empty file, e.g. just created with "New File": the editor creates its root element.
@@ -259,8 +259,7 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
         return;
       }
       if (isGetObjectRequest(message)) {
-        const response = handleGetObjectRequest(message, document);
-        void webviewPanel.webview.postMessage(response);
+        void handleGetObjectRequest(message, document).then((response) => webviewPanel.webview.postMessage(response));
         return;
       }
       if (isApplyEditRequest(message)) {
@@ -544,6 +543,7 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
   private async reloadFromDisk(document: InstanceDocument): Promise<void> {
     await document.resource.load();
     document.objectIds.clear();
+    document.proxies = document.newProxyResolutions();
     document.generation++;
     document.history.reset();
     document.lastKnownMtime = await mtimeOf(document.uri);

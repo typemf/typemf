@@ -39,6 +39,8 @@ export function PropertiesPanel({
   // the "Show derived features" setting is on (off by default) - a derived feature is read-only
   // in every case anyway (see FeatureEditor's own handling), so hiding it by default is mostly
   // about cutting down on clutter, not about preventing any particular action.
+  // An object from another file, or of Ecore itself: shown, but never changed (see readOnlyReason).
+  const readOnlyReason = environment.objectRegistry.readOnlyReasonFor(obj);
   const features = [...obj.eClass().getEAllStructuralFeatures()]
     .filter((f) => showDerivedFeatures || !f.isDerived())
     .sort((a, b) => (a.getName() ?? '').localeCompare(b.getName() ?? ''));
@@ -47,6 +49,7 @@ export function PropertiesPanel({
     <div className="properties-panel">
       <h2 className="properties-title">{displayLabel(obj)}</h2>
       <p className="properties-subtitle">{obj.eClass().getName()}</p>
+      {readOnlyReason && <p className="properties-read-only">Read-only. {readOnlyReason}</p>}
       <table className="properties-table">
         <tbody>
           {features.map((feature) => {

@@ -1,6 +1,7 @@
-import { EClass, EList, EStructuralFeature, isEReference } from '@typemf/core';
+import { EClass, EList, EStructuralFeature, isEReference, Resource } from '@typemf/core';
 import { CreateChildError, CreateChildRequest, CreateChildResponse } from './host-message-protocol.js';
 import { ObjectIdMap } from './object-id-map.js';
+import { readOnlyReason } from './read-only-reason.js';
 import { applyAsUndoableEdit, UndoableEdit } from './undoable-edit.js';
 
 /**
@@ -13,7 +14,7 @@ import { applyAsUndoableEdit, UndoableEdit } from './undoable-edit.js';
  */
 export function handleCreateChildRequest(
   request: CreateChildRequest,
-  document: { objectIds: ObjectIdMap },
+  document: { objectIds: ObjectIdMap; resource?: Resource },
   onEdit?: (edit: UndoableEdit) => void
 ): CreateChildResponse | CreateChildError {
   const fail = (message: string): CreateChildError => ({
@@ -24,6 +25,8 @@ export function handleCreateChildRequest(
 
   const parent = document.objectIds.objectFor(request.parentId);
   if (!parent) return fail(`No object known for id '${request.parentId}'.`);
+  const readOnly = document.resource && readOnlyReason(parent, document.resource);
+  if (readOnly) return fail(`Cannot add to this ${parent.eClass().getName()}: ${readOnly}`);
 
   const feature = document.objectIds.objectFor(request.featureId) as EStructuralFeature | undefined;
   if (!feature || !isEReference(feature)) return fail(`No reference feature known for id '${request.featureId}'.`);

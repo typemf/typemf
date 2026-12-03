@@ -11,4 +11,7 @@ export interface ResourceFactoryRegistry {
 
   /** The factory registered for `uri`'s file extension, else for its scheme, else `undefined`. */
   getFactory(uri: URI): ResourceFactory | undefined;
+
+  /** The file extensions a factory is registered for, e.g. to offer them in a file picker. */
+  getFileExtensions(): string[];
 }

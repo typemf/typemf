@@ -1,7 +1,8 @@
-import { Resource, ResourceSet } from '@typemf/core';
+import { EPackageRegistry, Resource, ResourceSet } from '@typemf/core';
 import * as vscode from 'vscode';
 import { EditHistory } from './edit-history.js';
 import { ObjectIdMap } from './object-id-map.js';
+import { ProxyResolutions } from './proxy-resolutions.js';
 
 /**
  * Deliberately holds no "static" vs "dynamic" flag - matches the design finding that the
@@ -22,6 +23,10 @@ export class InstanceDocument implements vscode.CustomDocument {
    * only ever consults this instance's own map.
    */
   readonly objectIds = new ObjectIdMap();
+
+  /** The references into other files resolved so far, for showing them (see ProxyResolutions).
+   *  Replaced when the document is reloaded from its file, so a failed target is tried again. */
+  proxies: ProxyResolutions;
 
   /** Bumped whenever the resource is reloaded from its file (revert, external change): every
    *  object, and so every undo step recorded before that, belongs to a previous generation. */
@@ -54,8 +59,16 @@ export class InstanceDocument implements vscode.CustomDocument {
     // saveCustomDocumentAs's own reasoning in instance-editor-provider.ts.
     public uri: vscode.Uri,
     public readonly resourceSet: ResourceSet,
-    public readonly resource: Resource
-  ) {}
+    public readonly resource: Resource,
+    /** The runtime's shared registry, for the packages referenced files need (see ProxyResolutions). */
+    public readonly sharedPackages?: EPackageRegistry
+  ) {
+    this.proxies = this.newProxyResolutions();
+  }
+
+  newProxyResolutions(): ProxyResolutions {
+    return new ProxyResolutions(this.resourceSet, () => this.resource.getURI(), this.sharedPackages);
+  }
 
   /** Replaces the watcher (a "Save As" moves the document to another file). */
   setFileWatcher(watcher: { dispose(): void } | undefined): void {

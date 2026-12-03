@@ -86,6 +86,26 @@ An extension makes a generated model package available to others by declaring it
 - `version`: a semver version, checked against the consumers' ranges.
 - `packages`: maps each nsURI to the export that holds the `EPackage`, or a class with a static
   `eINSTANCE`. The runtime registers these nsURIs and loads the module on first use.
+- `resourceFactories`: maps each file extension the module reads, without the dot, to the export
+  that holds its `ResourceFactory`, or a class whose constructor without arguments creates one.
+  The runtime registers the extensions and loads the module when the first such file is opened,
+  so a model that refers to one can be opened before your extension is activated. An extension
+  that already has a reader, such as `json`, keeps it.
+
+A module that reads its own file format declares the reader next to its packages:
+
+```json
+"typemf": {
+  "modules": {
+    "variability-model": {
+      "path": "./dist/variability-model.cjs",
+      "version": "1.0.0",
+      "packages": { "https://example.org/variability": "VariabilityPackageImpl" },
+      "resourceFactories": { "uvl": "UvlResourceFactory" }
+    }
+  }
+}
+```
 
 A module name may be provided by only one extension. Consumers list the providing extension in
 their `extensionDependencies` and import the module as usual.

@@ -191,6 +191,16 @@ export class SnapshotSerializer implements EObjectSerializer {
     // generic DynamicEObjectImpl, which has none of those. Falls back to DynamicEFactoryImpl only
     // for an arbitrary, user-defined metamodel's own classes, matching how dynamic mode already
     // works everywhere else in this project.
+    // A reference the host could not resolve has nothing to show but its URI: a placeholder of its
+    // class stands for it (a proxy, since the class may be abstract), only ever displayed, removed
+    // or replaced, never edited, so it gets no relay.
+    if (snapshot.unresolved) {
+      const placeholder = createProxy(eClass, uriForId(snapshot.id));
+      this.registry.record(placeholder, snapshot.id);
+      this.registry.recordUnresolved(placeholder, snapshot.unresolved);
+      return [placeholder];
+    }
+
     const obj = (eClass.getEPackage()?.getEFactoryInstance() ?? dynamicFactory).create(eClass);
 
     // obj's own featureID, when it's itself an EStructuralFeature - see ObjectSnapshot's own
@@ -209,6 +219,7 @@ export class SnapshotSerializer implements EObjectSerializer {
     // this point (no attributes or references set yet), same as it would be reconstructed later
     // via the ordinary lazy-proxy path anyway, so recording it this early costs nothing real.
     this.registry.record(obj, snapshot.id);
+    if (snapshot.readOnly) this.registry.recordReadOnly(obj, snapshot.readOnly);
 
     for (const [name, rawValue] of Object.entries(snapshot.attributes)) {
       const feature = eClass.getEStructuralFeature(name);
@@ -270,7 +281,11 @@ export class SnapshotSerializer implements EObjectSerializer {
     // Notification/Adapter mechanism first (see NOTES.md) - and attaching it only once obj is
     // fully populated means nothing during this function's own attribute/reference setup above
     // gets misread as a "real", user-initiated edit to relay.
-    this.editRelay?.attachTo(obj, this.registry);
+    //
+    // Not for an object from another file (snapshot.readOnly): the UI does not edit it, and a
+    // change it still sees - the opposite end of a link the user made from the document - is
+    // applied by the host itself when it applies the user's edit.
+    if (!snapshot.readOnly) this.editRelay?.attachTo(obj, this.registry);
     return [obj];
   }
 

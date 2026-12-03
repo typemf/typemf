@@ -1,7 +1,9 @@
-import { EList, EObject, EStructuralFeature } from '@typemf/core';
+import { EList, EObject, EStructuralFeature, Resource } from '@typemf/core';
 import { decodeAttributeValue } from '@typemf/json';
 import { ApplyEditError, ApplyEditRequest, ApplyEditResponse } from './host-message-protocol.js';
 import { ObjectIdMap } from './object-id-map.js';
+import { ProxyResolutions } from './proxy-resolutions.js';
+import { readOnlyReason } from './read-only-reason.js';
 import { applyAsUndoableEdit, UndoableEdit } from './undoable-edit.js';
 
 function decodeWireValue(request: ApplyEditRequest, feature: EStructuralFeature, objectIds: ObjectIdMap): unknown {
@@ -29,7 +31,7 @@ function decodeWireValue(request: ApplyEditRequest, feature: EStructuralFeature,
  */
 export function handleApplyEditRequest(
   request: ApplyEditRequest,
-  document: { objectIds: ObjectIdMap },
+  document: { objectIds: ObjectIdMap; proxies?: ProxyResolutions; resource?: Resource },
   onEdit?: (edit: UndoableEdit) => void
 ): ApplyEditResponse | ApplyEditError {
   const fail = (message: string): ApplyEditError => ({
@@ -42,6 +44,9 @@ export function handleApplyEditRequest(
   if (!obj) return fail(`No object known for id '${request.objectId}'.`);
   const feature = document.objectIds.objectFor(request.featureId) as EStructuralFeature | undefined;
   if (!feature) return fail(`No feature known for id '${request.featureId}'.`);
+  // The webview shows such objects read-only; this keeps a change from being lost on saving.
+  const readOnly = document.resource && readOnlyReason(obj, document.resource);
+  if (readOnly) return fail(`Cannot change '${feature.getName()}' of this ${obj.eClass().getName()}: ${readOnly}`);
 
   try {
     const edit = applyAsUndoableEdit(obj, feature, `${request.eventType} ${feature.getName()}`, () => {
@@ -62,7 +67,12 @@ export function handleApplyEditRequest(
         case 'REMOVE': {
           const list = obj.eGet(feature) as EList<EObject>;
           const value = decodeWireValue(request, feature, document.objectIds) as EObject;
-          list.remove(value);
+          // The webview names a reference into another file by its resolved target, while the
+          // list still holds the proxy it was read as (see ProxyResolutions).
+          if (!list.remove(value)) {
+            const proxy = document.proxies?.proxyResolvingTo(list, value);
+            if (proxy) list.remove(proxy);
+          }
           break;
         }
       }

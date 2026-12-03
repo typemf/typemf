@@ -1,4 +1,4 @@
-import { EPackage, isEPackage } from '@typemf/core';
+import { EPackage, isEPackage, ResourceFactory, URI } from '@typemf/core';
 import { join } from 'node:path';
 import type { TypeMfRuntime } from './typemf-runtime.js';
 
@@ -9,6 +9,11 @@ export interface ManifestModuleEntry {
   version: string;
   /** Maps each nsURI the module contains to the export holding its EPackage (or a class with a static `eINSTANCE`). */
   packages?: Record<string, string>;
+  /**
+   * Maps each file extension the module reads (without the dot) to the export holding its
+   * ResourceFactory, or a class whose no-argument constructor creates one.
+   */
+  resourceFactories?: Record<string, string>;
 }
 
 /** The parts of a `vscode.Extension` this file needs. */
@@ -20,8 +25,11 @@ export interface ExtensionInfo {
 
 /**
  * Declares every module listed under `typemf.modules` in the extensions' manifests in
- * `runtime.modules`, and registers a descriptor in `runtime.packageRegistry` for each nsURI they
- * contain. `loadFile` loads a module bundle by absolute path. Returns one message per skipped entry.
+ * `runtime.modules`, registers a descriptor in `runtime.packageRegistry` for each nsURI they
+ * contain, and a factory in `runtime.resourceFactoryRegistry` for each file extension they read.
+ * Both load the module on first use, so a document can be opened before the providing extension
+ * is activated. `loadFile` loads a module bundle by absolute path. Returns one message per skipped
+ * entry.
  */
 export function registerManifestModules(
   runtime: TypeMfRuntime,
@@ -65,9 +73,44 @@ export function registerManifestModules(
           packageFromExport(runtime.modules.require(name, entry.version!), name, exportName)
         );
       }
+      for (const [rawExtension, exportName] of Object.entries(entry.resourceFactories ?? {})) {
+        const fileExtension = rawExtension.replace(/^\./, '');
+        if (runtime.resourceFactoryRegistry.getFileExtensions().includes(fileExtension)) {
+          problems.push(
+            `${extension.id}: a reader for '.${fileExtension}' files from module '${name}' is not registered, because one is already registered; keeping the existing one.`
+          );
+          continue;
+        }
+        runtime.resourceFactoryRegistry.registerForExtension(
+          fileExtension,
+          loadOnFirstUse(() => factoryFromExport(runtime.modules.require(name, entry.version!), name, exportName))
+        );
+      }
     }
   }
   return problems;
+}
+
+/** A factory that gets the real one from `load` when it first creates a resource. */
+function loadOnFirstUse(load: () => ResourceFactory): ResourceFactory {
+  let factory: ResourceFactory | undefined;
+  return {
+    createResource: (uri: URI) => {
+      factory ??= load();
+      return factory.createResource(uri);
+    },
+  };
+}
+
+function factoryFromExport(module: unknown, moduleName: string, exportName: string): ResourceFactory {
+  const exported = (module as Record<string, unknown> | undefined)?.[exportName];
+  const factory: unknown = typeof exported === 'function' ? new (exported as new () => unknown)() : exported;
+  if (typeof (factory as Partial<ResourceFactory> | undefined)?.createResource !== 'function') {
+    throw new Error(
+      `Export '${exportName}' of module '${moduleName}' is neither a ResourceFactory nor a class that constructs one.`
+    );
+  }
+  return factory as ResourceFactory;
 }
 
 function packageFromExport(module: unknown, moduleName: string, exportName: string): EPackage {
