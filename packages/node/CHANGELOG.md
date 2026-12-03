@@ -1,5 +1,12 @@
 # @typemf/node
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [[`3296951`](https://github.com/typemf/typemf/commit/3296951959b29565d790ac0f1cfd3a4a6a77ae93)]:
+  - @typemf/core@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes
