@@ -7,6 +7,7 @@ import {
   isCreateChildError,
   isCreateChildResponse,
 } from './host-message-protocol.js';
+import { findOtherEndNotifications } from './find-other-end-notifications.js';
 import { PostMessageTransport } from './host-message-uri-converter.js';
 import { relayNotification } from './relay-notification.js';
 import { WebviewObjectRegistry } from './webview-object-registry.js';
@@ -60,6 +61,14 @@ export class EditRelay {
    * to false the instant the innermost call returns.
    */
   private suppressingReconstruction = 0;
+  /**
+   * The notifications of the change being made right now, relayed together in a microtask once it
+   * is complete. A change to a reference with an opposite notifies both ends, the other end first,
+   * so only once the whole change has notified can findOtherEndNotifications tell which end to
+   * relay. Suppressed notifications are queued too, but never sent: their other ends must not be
+   * relayed either.
+   */
+  private queued: Array<{ notification: Notification; registry: WebviewObjectRegistry; suppressed: boolean }> = [];
 
   constructor(private readonly transport: PostMessageTransport) {}
 
@@ -141,10 +150,11 @@ export class EditRelay {
   }
 
   /**
-   * Every future local edit on `obj` is sent to the host automatically from here on. A failed
-   * relay (network-equivalent failure, or a genuine ApplyEditError from the host) is logged, not
-   * thrown - onDidChange listeners have no caller to propagate a rejection to, since eSet() itself
-   * is synchronous and has already returned by the time this fires.
+   * Every future local edit on `obj` is sent to the host automatically from here on, in a
+   * microtask after the edit (see queued). A failed relay (network-equivalent failure, or a
+   * genuine ApplyEditError from the host) is logged, not thrown - onDidChange listeners have no
+   * caller to propagate a rejection to, since eSet() itself is synchronous and has already
+   * returned by the time this fires.
    */
   attachTo(obj: EObject, registry: WebviewObjectRegistry): Disposable {
     return obj.onDidChange((notification) => {
@@ -153,7 +163,19 @@ export class EditRelay {
       if (this.suppressingReconstruction > 0) return;
       // See suppressed's own reasoning - checked (and cleared) first, before anything else, for
       // every single notification this object fires, not just ones from createChild's own flow.
-      if (this.suppressed.delete(obj)) return;
+      const suppressed = this.suppressed.delete(obj);
+      if (this.queued.length === 0) queueMicrotask(() => this.relayQueued());
+      this.queued.push({ notification, registry, suppressed });
+    });
+  }
+
+  /** Relays the queued notifications, except suppressed ones and the other ends of changes. */
+  private relayQueued(): void {
+    const batch = this.queued;
+    this.queued = [];
+    const otherEnds = findOtherEndNotifications(batch.map((entry) => entry.notification));
+    batch.forEach(({ notification, registry, suppressed }, index) => {
+      if (suppressed || otherEnds.has(index)) return;
       void this.send(notification, registry).catch((err: Error) => {
         console.error(`Failed to relay an edit to the extension host: ${err.message}`);
       });

@@ -6,6 +6,9 @@ import {
   EcorePackageImpl,
   EClassImpl,
   EDataTypeImpl,
+  EList,
+  EObject,
+  EOperationImpl,
   EPackageImpl,
   EReferenceImpl,
   ResourceSetImpl,
@@ -68,6 +71,31 @@ class FakeHostUriConverter implements UriConverter {
 
 function encodeSnapshot(snapshot: unknown): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(snapshot));
+}
+
+/** Serves a fresh snapshot of every object the host has an id for, as the extension does. */
+class LiveHostUriConverter implements UriConverter {
+  constructor(private readonly hostIds: ObjectIdMap) {}
+  canHandle(uri: URI): boolean {
+    return uri.getScheme() === 'typemf-host';
+  }
+  async readBinary(uri: URI): Promise<Uint8Array> {
+    const id = uri.getPath().replace(/^\//, '');
+    const obj = this.hostIds.objectFor(id);
+    if (!obj) throw new Error(`no object known for id '${id}'`);
+    return encodeSnapshot(snapshotObject(obj, this.hostIds));
+  }
+  async writeBinary(): Promise<void> {
+    throw new Error('not supported');
+  }
+  async exists(uri: URI): Promise<boolean> {
+    return this.hostIds.objectFor(uri.getPath().replace(/^\//, '')) !== undefined;
+  }
+}
+
+/** Lets queued relays and the promise callbacks they schedule run. */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
 describe('the write path end to end', () => {
@@ -187,6 +215,69 @@ describe('the write path end to end', () => {
     const hostResponse = handleApplyEditRequest(request!, { objectIds: hostIds });
     expect(hostResponse.type).toBe('typemf/applyEditResult');
     expect(featureModelClass.getName()).toBe('RenamedFeatureModel'); // the real, host-side object actually changed
+  });
+
+  it('relays deleting an operation parameter as one REMOVE, without the eOperation back-link', async () => {
+    const { bookClass } = buildFixture();
+    const operation = new EOperationImpl();
+    operation.setName('borrow');
+    bookClass.getEOperations().add(operation);
+    const ecore = EcorePackageImpl.eINSTANCE;
+
+    // The host side, which serves a snapshot of any object it has an id for.
+    const hostIds = new ObjectIdMap();
+    const converter = new LiveHostUriConverter(hostIds);
+    const operationId = hostIds.idFor(operation);
+
+    // The webview side; the transport hands requests to the host handlers, as the extension does.
+    const sentMessages: unknown[] = [];
+    const transport: PostMessageTransport = {
+      postMessage: (m) => {
+        sentMessages.push(m);
+        if (isCreateChildRequest(m)) editRelay.handleMessage(handleCreateChildRequest(m, { objectIds: hostIds }));
+      },
+    };
+    const editRelay = new EditRelay(transport);
+    const webviewRegistry = new WebviewObjectRegistry();
+    const webviewResourceSet = new ResourceSetImpl();
+    registerHostProtocol(webviewResourceSet.getResourceFactoryRegistry(), webviewRegistry, editRelay);
+    webviewResourceSet.getUriConverterRegistry().register(converter);
+
+    const resource = await webviewResourceSet.getResource(uriForId(operationId), true);
+    const webviewOperation = resource!.getContents().get(0);
+    const eParameters = webviewOperation.eClass().getEStructuralFeature('eParameters')!;
+    const webviewParameters = webviewOperation.eGet(eParameters) as EList<EObject>;
+
+    // Add a parameter the way AddChildButton does: the host creates it, the webview adds it locally.
+    const childId = await editRelay.createChild(
+      operationId,
+      webviewRegistry.hostIdFor(eParameters)!,
+      hostIds.idFor(ecore.getEParameter())
+    );
+    const childResource = await webviewResourceSet.getResource(uriForId(childId), true);
+    const webviewParameter = childResource!.getContents().get(0);
+    editRelay.suppressNext(webviewOperation);
+    webviewParameters.add(webviewParameter);
+    await flushMicrotasks();
+    expect(operation.getEParameters().size()).toBe(1);
+
+    // Delete it, as the remove button does.
+    webviewParameters.remove(webviewParameter);
+    await flushMicrotasks();
+
+    expect(sentMessages.filter(isEditRelayFailedMessage)).toEqual([]);
+    const requests = sentMessages.filter(isApplyEditRequest);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      eventType: 'REMOVE',
+      objectId: operationId,
+      featureId: hostIds.idFor(ecore.getEOperation_EParameters()),
+      value: { ref: childId },
+    });
+
+    const hostResponse = handleApplyEditRequest(requests[0]!, { objectIds: hostIds });
+    expect(hostResponse.type).toBe('typemf/applyEditResult');
+    expect(operation.getEParameters().size()).toBe(0);
   });
 
   it('createChild sends a CreateChildRequest and resolves with the id of the child', async () => {
