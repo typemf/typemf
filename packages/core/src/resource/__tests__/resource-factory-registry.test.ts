@@ -36,6 +36,15 @@ describe('ResourceFactoryRegistryImpl', () => {
     expect(registry.getFactory(URI.parse('https://typemf.dev/model.json'))).toBe(extensionFactory);
   });
 
+  it('lists the file extensions it has factories for', () => {
+    const registry = new ResourceFactoryRegistryImpl();
+    registry.registerForExtension('json', stubFactory());
+    registry.registerForExtension('uvl', stubFactory());
+    registry.registerForProtocol('mem', stubFactory());
+
+    expect(registry.getFileExtensions()).toEqual(['json', 'uvl']);
+  });
+
   it('returns undefined when nothing matches', () => {
     const registry = new ResourceFactoryRegistryImpl();
     expect(registry.getFactory(URI.parse('file:///model.unknown'))).toBeUndefined();

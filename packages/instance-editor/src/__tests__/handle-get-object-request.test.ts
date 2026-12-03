@@ -35,12 +35,12 @@ function buildBook() {
 }
 
 describe('handleGetObjectRequest', () => {
-  it('returns a snapshot for a known id', () => {
+  it('returns a snapshot for a known id', async () => {
     const { book } = buildBook();
     const objectIds = new ObjectIdMap();
     const id = objectIds.idFor(book);
 
-    const response = handleGetObjectRequest({ type: 'typemf/getObject', requestId: 'r1', id }, { objectIds });
+    const response = await handleGetObjectRequest({ type: 'typemf/getObject', requestId: 'r1', id }, { objectIds });
 
     expect(response.type).toBe('typemf/getObjectResult');
     expect(response.requestId).toBe('r1');
@@ -50,10 +50,10 @@ describe('handleGetObjectRequest', () => {
     }
   });
 
-  it('returns a GetObjectError for an unknown id', () => {
+  it('returns a GetObjectError for an unknown id', async () => {
     const objectIds = new ObjectIdMap();
 
-    const response = handleGetObjectRequest(
+    const response = await handleGetObjectRequest(
       { type: 'typemf/getObject', requestId: 'r2', id: 'not-a-real-id' },
       { objectIds }
     );
@@ -65,12 +65,12 @@ describe('handleGetObjectRequest', () => {
     }
   });
 
-  it("uses the document's ObjectIdMap for the snapshot ids", () => {
+  it("uses the document's ObjectIdMap for the snapshot ids", async () => {
     const { book, bookClass } = buildBook();
     const objectIds = new ObjectIdMap();
     const id = objectIds.idFor(book);
 
-    const response = handleGetObjectRequest({ type: 'typemf/getObject', requestId: 'r3', id }, { objectIds });
+    const response = await handleGetObjectRequest({ type: 'typemf/getObject', requestId: 'r3', id }, { objectIds });
 
     expect(response.type).toBe('typemf/getObjectResult');
     if (response.type === 'typemf/getObjectResult') {

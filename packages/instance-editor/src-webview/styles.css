@@ -210,6 +210,17 @@ body {
   white-space: nowrap;
 }
 
+.properties-read-only {
+  margin: -8px 0 16px 0;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-style: italic;
+}
+
+.feature-reference-unresolved {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
 .feature-reference-follow,
 .feature-reference-remove {
   background: var(--vscode-button-secondaryBackground, transparent);

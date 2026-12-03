@@ -42,20 +42,29 @@ export function FeatureEditor({ obj, feature, environment, onFollowReference }: 
   // ReferenceEditor still handles a derived reference's own display (value + follow button),
   // since following a derived reference's current, computed value is still meaningful navigation
   // - only the mutation affordances (add/link/remove) are what get suppressed, inside it.
-  if (feature.isDerived() && !isEReference(feature)) {
-    return <DerivedAttributeDisplay obj={obj} feature={feature} />;
+  // The same goes for every feature of an object from another file, or of Ecore itself: only the
+  // document is saved (see readOnlyReason).
+  const editable = !feature.isDerived() && environment.objectRegistry.readOnlyReasonFor(obj) === undefined;
+  if (!editable && !isEReference(feature)) {
+    return <ReadOnlyAttributeDisplay obj={obj} feature={feature} />;
   }
   if (isEReference(feature)) {
     return (
-      <ReferenceEditor obj={obj} feature={feature} environment={environment} onFollowReference={onFollowReference} />
+      <ReferenceEditor
+        obj={obj}
+        feature={feature}
+        editable={editable}
+        environment={environment}
+        onFollowReference={onFollowReference}
+      />
     );
   }
   return <AttributeEditor obj={obj} feature={feature} />;
 }
 
-/** A derived attribute's own current, computed value(s) - read-only, no input/checkbox of any
- *  kind, since isDerived() means there is nothing here a user edit could mean in the first place. */
-function DerivedAttributeDisplay({ obj, feature }: { obj: EObject; feature: EStructuralFeature }): React.JSX.Element {
+/** An attribute's current value(s), read-only, with no input or checkbox of any kind: for a
+ *  derived attribute, or one of an object the editor must not change. */
+function ReadOnlyAttributeDisplay({ obj, feature }: { obj: EObject; feature: EStructuralFeature }): React.JSX.Element {
   const value = obj.eGet(feature);
   if (feature.isMany()) {
     const items = [...(value as EList<unknown>)];
@@ -251,14 +260,17 @@ function ManyValuedAttributeEditor({ obj, feature }: AttributeEditorProps): Reac
 
 interface ReferenceEditorProps extends Omit<FeatureEditorProps, 'feature'> {
   feature: EReference;
+  /** False for a derived reference, or one of an object the editor must not change. */
+  editable: boolean;
 }
 
 /**
  * Shows the value of a reference. Each target can be followed (selected in the tree) and removed;
  * a containment gets an "Add" button and any other reference a "Link" button. Unresolved proxies
- * are shown as "…" until they are resolved.
+ * are shown as "…" until they are resolved; one the host could not resolve shows its URI (see
+ * ReferenceLabel).
  */
-function ReferenceEditor({ feature, ...props }: FeatureEditorProps): React.JSX.Element {
+function ReferenceEditor({ feature, ...props }: FeatureEditorProps & { editable: boolean }): React.JSX.Element {
   // FeatureEditor only dispatches here for an EReference.
   const reference = feature as EReference;
   return reference.isMany() ? (
@@ -271,10 +283,11 @@ function ReferenceEditor({ feature, ...props }: FeatureEditorProps): React.JSX.E
 function ManyReferenceEditor({
   obj,
   feature,
+  editable,
   environment,
   onFollowReference,
 }: ReferenceEditorProps): React.JSX.Element {
-  const { resourceSet } = environment;
+  const { resourceSet, objectRegistry } = environment;
   const list = obj.eGet(feature) as EList<EObject>;
   const version = useObjectVersion(obj);
   const items = [...list];
@@ -285,8 +298,8 @@ function ManyReferenceEditor({
         <ul className="feature-reference-list">
           {resolvedItems.map((item, index) => (
             <li className="feature-reference-row" key={index}>
-              <span className="feature-reference-label">{item.eIsProxy() ? '…' : displayLabel(item)}</span>
-              {!item.eIsProxy() && (
+              <ReferenceLabel target={item} environment={environment} />
+              {!item.eIsProxy() && !objectRegistry.unresolvedFor(item) && (
                 <button
                   className="feature-reference-follow"
                   onClick={() => onFollowReference(item)}
@@ -296,7 +309,7 @@ function ManyReferenceEditor({
                   {'→'}
                 </button>
               )}
-              {!feature.isDerived() && (
+              {editable && (
                 <button
                   className="feature-reference-remove"
                   onClick={() => list.remove(items[index]!)} // the element the list holds, not the resolved one
@@ -314,7 +327,7 @@ function ManyReferenceEditor({
       {/* Derived means read-only in every case (see FeatureEditor's own top-level check) -
             add/link is a mutation affordance same as remove, so it's suppressed here too, not
             just the single-valued "+ Link"/"+ Add" case below. */}
-      {!feature.isDerived() &&
+      {editable &&
         (feature.isContainment() ? (
           <AddChildButton obj={obj} feature={feature} environment={environment} />
         ) : (
@@ -327,17 +340,19 @@ function ManyReferenceEditor({
 function SingleReferenceEditor({
   obj,
   feature,
+  editable,
   environment,
   onFollowReference,
 }: ReferenceEditorProps): React.JSX.Element {
-  const { resourceSet } = environment;
+  const { resourceSet, objectRegistry } = environment;
   const value = obj.eGet(feature) as EObject | undefined;
   const resolvedSingle = useResolved(value, resourceSet);
+  const unresolved = resolvedSingle !== undefined && objectRegistry.unresolvedFor(resolvedSingle) !== undefined;
   if (value === undefined) {
     return (
       <div className="feature-list">
         <span className="feature-readonly-empty">(unset)</span>
-        {!feature.isDerived() &&
+        {editable &&
           (feature.isContainment() ? (
             <AddChildButton obj={obj} feature={feature} environment={environment} />
           ) : (
@@ -351,20 +366,24 @@ function SingleReferenceEditor({
       {/* value itself was set (a real proxy or object), but useResolved hasn't settled yet -
           genuinely pending, not "(unset)" - no follow/remove until it has, since following needs
           a real, resolved target and removing while still pending could race the resolution. */}
-      <span className="feature-reference-label">
-        {resolvedSingle === undefined ? '…' : displayLabel(resolvedSingle)}
-      </span>
+      {resolvedSingle === undefined ? (
+        <span className="feature-reference-label">…</span>
+      ) : (
+        <ReferenceLabel target={resolvedSingle} environment={environment} />
+      )}
       {resolvedSingle !== undefined && (
         <>
-          <button
-            className="feature-reference-follow"
-            onClick={() => onFollowReference(resolvedSingle)}
-            aria-label="Follow reference"
-            title="Select in tree"
-          >
-            {'→'}
-          </button>
-          {!feature.isDerived() && (
+          {!unresolved && (
+            <button
+              className="feature-reference-follow"
+              onClick={() => onFollowReference(resolvedSingle)}
+              aria-label="Follow reference"
+              title="Select in tree"
+            >
+              {'→'}
+            </button>
+          )}
+          {editable && (
             <button
               className="feature-reference-remove"
               onClick={() => obj.eUnset(feature)}
@@ -378,6 +397,33 @@ function SingleReferenceEditor({
       )}
     </span>
   );
+}
+
+/**
+ * The label of a reference's target: "…" while it is still loading, and for a reference into
+ * another file the host could not resolve, its URI as the document writes it, with the reason as
+ * tooltip. The document keeps such a reference unchanged; it can be removed or replaced.
+ */
+function ReferenceLabel({
+  target,
+  environment,
+}: {
+  target: EObject;
+  environment: WebviewEnvironment;
+}): React.JSX.Element {
+  const unresolved = environment.objectRegistry.unresolvedFor(target);
+  if (unresolved) {
+    return (
+      <span
+        className="feature-reference-label feature-reference-unresolved"
+        title={`Unresolved reference: ${unresolved.reason}`}
+      >
+        {'⚠ '}
+        {unresolved.uri}
+      </span>
+    );
+  }
+  return <span className="feature-reference-label">{target.eIsProxy() ? '…' : displayLabel(target)}</span>;
 }
 
 type AddChildState =

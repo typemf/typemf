@@ -13,8 +13,13 @@ This extension is a preview. File formats and behavior may still change before 1
 - **Editing.** Attributes are edited with a text field, number field, checkbox or enum drop-down,
   depending on their type. Containment features get **+ Add** with a choice of the concrete
   subclasses; references get **+ Link** for objects in the same file and **Link external…** for
-  objects in other files.
+  objects in other files, of any file type a reader is registered for.
 - **Follow reference.** Jumps to the referenced object in the tree.
+- **References into other files.** The editor loads the files a document refers to, to show the
+  referenced objects; it saves only the document itself, so objects from other files, and from
+  registered metamodels, are shown read-only. A reference whose file has no reader or cannot be
+  loaded is shown as unresolved, with its URI, and saved unchanged; you can remove it or link
+  another object instead.
 - **New model instance.** The command **TypeMF: New Model Instance** creates a new file with a
   root object of a class you pick, either from a registered metamodel or from a `.ecore` file. The
   new file can be saved as XMI, JSON or Ecore.

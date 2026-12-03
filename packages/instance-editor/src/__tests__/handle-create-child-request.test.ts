@@ -6,6 +6,9 @@ import {
   EList,
   EPackageImpl,
   EReferenceImpl,
+  EObjectSerializer,
+  ResourceImpl,
+  URI,
 } from '@typemf/core';
 import { describe, expect, it } from 'vitest';
 import { handleCreateChildRequest } from '../handle-create-child-request.js';
@@ -45,6 +48,31 @@ function buildFixture() {
 }
 
 describe('handleCreateChildRequest', () => {
+  it('refuses to add to an object of another file than the document', () => {
+    const { library, bookClass, booksRef } = buildFixture();
+    const document = new ResourceImpl(URI.parse('file:///models/a.json'), {} as EObjectSerializer);
+    const other = new ResourceImpl(URI.parse('file:///models/b.json'), {} as EObjectSerializer);
+    other.getContents().add(library);
+    const objectIds = new ObjectIdMap();
+
+    const response = handleCreateChildRequest(
+      {
+        type: 'typemf/createChild',
+        requestId: 'r0',
+        parentId: objectIds.idFor(library),
+        featureId: objectIds.idFor(booksRef),
+        classId: objectIds.idFor(bookClass),
+      },
+      { objectIds, resource: document }
+    );
+
+    expect(response).toMatchObject({
+      type: 'typemf/createChildError',
+      message: "Cannot add to this Library: It belongs to 'b.json', which this editor does not save.",
+    });
+    expect((library.eGet(booksRef) as EList<unknown>).size()).toBe(0);
+  });
+
   it('creates an instance in a many-valued containment feature', () => {
     const { library, bookClass, booksRef } = buildFixture();
     const objectIds = new ObjectIdMap();

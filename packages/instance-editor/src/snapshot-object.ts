@@ -1,6 +1,7 @@
 import { EList, EObject, isEReference, isEStructuralFeature } from '@typemf/core';
 import { encodeAttributeValue } from '@typemf/json';
 import { ObjectIdMap } from './object-id-map.js';
+import { ProxyResolutions, UnresolvedReference } from './proxy-resolutions.js';
 
 /**
  * The wire shape for one object crossing the webview boundary. Deliberately per-object, not
@@ -31,9 +32,25 @@ export interface ObjectSnapshot {
    * sentinel id and silently collided, each one clobbering the last.
    */
   featureID?: number;
+  /** Set when obj is a reference into another file that could not be resolved: the webview shows
+   *  the reference's URI and the reason instead of the object, whose features are all empty. */
+  unresolved?: UnresolvedReference;
+  /** Set when obj is not part of the edited document (see readOnlyReason): why the webview shows
+   *  it read-only. */
+  readOnly?: string;
 }
 
-export function snapshotObject(obj: EObject, ids: ObjectIdMap): ObjectSnapshot {
+/**
+ * The snapshot of `obj`. With `proxies`, each reference to a resolved proxy carries the id of its
+ * target instead (see ProxyResolutions), so the webview shows the real object; `obj` itself
+ * should already have had its references resolved (ProxyResolutions.resolveReferencesOf).
+ */
+export function snapshotObject(obj: EObject, ids: ObjectIdMap, proxies?: ProxyResolutions): ObjectSnapshot {
+  const unresolved = proxies?.unresolvedReferenceOf(obj);
+  if (unresolved) {
+    return { id: ids.idFor(obj), eClassId: ids.idFor(obj.eClass()), attributes: {}, references: {}, unresolved };
+  }
+  const idOf = (value: EObject): string => ids.idFor(proxies ? proxies.targetOf(value) : value);
   const eClass = obj.eClass();
   const attributes: Record<string, unknown> = {};
   const references: Record<string, string | string[] | undefined> = {};
@@ -45,9 +62,9 @@ export function snapshotObject(obj: EObject, ids: ObjectIdMap): ObjectSnapshot {
 
     if (isEReference(feature)) {
       if (feature.isMany()) {
-        references[name] = [...(value as EList<EObject>)].map((item) => ids.idFor(item));
+        references[name] = [...(value as EList<EObject>)].map(idOf);
       } else {
-        references[name] = value === undefined ? undefined : ids.idFor(value as EObject);
+        references[name] = value === undefined ? undefined : idOf(value as EObject);
       }
     } else if (feature.isMany()) {
       attributes[name] = [...(value as EList<unknown>)].map((item) => encodeAttributeValue(item, feature));
