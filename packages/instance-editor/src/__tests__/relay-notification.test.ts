@@ -113,6 +113,47 @@ describe('relayNotification', () => {
     expect(request.value).toBeUndefined();
   });
 
+  it('relays a SET that clears a reference as an UNSET', () => {
+    const { bookClass } = buildFixture();
+    const authorRef = new EReferenceImpl();
+    authorRef.setName('author');
+    authorRef.setEType(bookClass);
+    authorRef.setFeatureID(1);
+
+    const registry = new WebviewObjectRegistry();
+    registry.record(bookClass, 'host-class-1');
+    registry.record(authorRef, 'host-author-feature');
+    const oldAuthor = new EClassImpl();
+    registry.record(oldAuthor, 'host-author-1');
+
+    for (const cleared of [undefined, null]) {
+      const notification = setNotification({
+        notifier: bookClass,
+        feature: authorRef,
+        oldValue: oldAuthor,
+        newValue: cleared,
+        wasSet: true,
+      });
+      const request = expectRequest(relayNotification(notification, registry, 'r5'));
+
+      expect(request.eventType).toBe('UNSET');
+      expect(request.value).toBeUndefined();
+    }
+  });
+
+  it('relays a SET of an attribute to undefined as an UNSET', () => {
+    const { bookClass, titleAttr } = buildFixture();
+    const registry = new WebviewObjectRegistry();
+    registry.record(bookClass, 'host-class-1');
+    registry.record(titleAttr, 'host-feature-1');
+
+    const notification = setNotification({ notifier: bookClass, feature: titleAttr, oldValue: 'Dune' });
+    const request = expectRequest(relayNotification(notification, registry, 'r8'));
+
+    expect(request.eventType).toBe('UNSET');
+    expect(request.value).toBeUndefined();
+  });
+
   it('a REMOVE encodes the removed object as a ref', () => {
     const { bookClass } = buildFixture();
     const booksRef = new EReferenceImpl();

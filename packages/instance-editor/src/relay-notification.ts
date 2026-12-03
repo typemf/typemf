@@ -67,9 +67,14 @@ export function relayNotification(
   // robust than a positional index, which could have drifted if another edit happened concurrently
   // between this notification firing and the host actually applying it.
   const rawValue = notification.eventType === 'REMOVE' ? notification.oldValue : notification.newValue;
-  const value =
-    notification.eventType === 'UNSET' ? undefined : encodeWireValue(rawValue, notification.feature, registry);
-  if (notification.eventType !== 'UNSET' && value === undefined) {
+  // A SET that leaves no value behind (undefined means unset; a reference may also be set to null)
+  // has no value to encode: the host replays it as the UNSET it amounts to.
+  const clears =
+    notification.eventType === 'SET' &&
+    (rawValue === undefined || (rawValue === null && isEReference(notification.feature)));
+  const eventType = clears ? 'UNSET' : notification.eventType;
+  const value = eventType === 'UNSET' ? undefined : encodeWireValue(rawValue, notification.feature, registry);
+  if (eventType !== 'UNSET' && value === undefined) {
     return {
       reason: `Could not relay an edit to feature '${notification.feature?.getName() ?? '(unknown)'}': its new value could not be encoded. The change was applied locally but not sent to the real document.`,
     };
@@ -80,7 +85,7 @@ export function relayNotification(
     requestId,
     objectId,
     featureId,
-    eventType: notification.eventType,
+    eventType,
     value,
     position: notification.position,
   };
