@@ -1,5 +1,17 @@
 # instance-editor
 
+## 0.12.0
+
+### Minor Changes
+
+- [#26](https://github.com/typemf/typemf/pull/26) [`3296951`](https://github.com/typemf/typemf/commit/3296951959b29565d790ac0f1cfd3a4a6a77ae93) Thanks [@bergerbd](https://github.com/bergerbd)! - Extensions can provide readers for their own file types, and the Instance Editor handles references into such files. A module in `typemf.modules` declares its readers under `resourceFactories`, for example `"resourceFactories": { "uvl": "UvlResourceFactory" }`; the runtime registers the file extension at once and loads the module when the first such file is opened, so a model that refers to one can be opened before the providing extension is activated. `ResourceFactoryRegistry.getFileExtensions()` lists the extensions readers are registered for.
+
+  The Instance Editor now loads the files a document refers to and shows the referenced objects, but saves only the document itself, so a read-only reader is never asked to save. Objects from other files, from registered metamodels and from Ecore itself are shown read-only, with a note saying where they belong, instead of accepting changes that would never be saved. A reference whose file has no reader or cannot be loaded no longer leaves an empty object: it is shown as unresolved with its URI and the reason, can be removed or replaced, and is saved exactly as it was read. **Link external…** offers every file type a reader is registered for, and the files already loaded for the document.
+
+### Patch Changes
+
+- [#24](https://github.com/typemf/typemf/pull/24) [`2b7f68e`](https://github.com/typemf/typemf/commit/2b7f68ed1dbccda21326fb89edf2fefeae5074ba) Thanks [@bergerbd](https://github.com/bergerbd)! - Deleting an element whose reference has an opposite, such as a parameter of an operation, no longer reports "Could not relay an edit to feature 'eOperation'". The Instance Editor now sends only the end of such a change that you edited, and the host updates the other end itself. A change that clears a single-valued feature is sent as an unset.
+
 ## 0.11.0
 
 ### Minor Changes
