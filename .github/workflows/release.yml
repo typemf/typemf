@@ -55,20 +55,18 @@ jobs:
           # Only needed until trusted publishing is configured for every package on npmjs.com.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      # A release happened if the version was not on npm before and the step above ran `publish`
+      # (it only does with no pending changesets) without failing. npm itself is not asked again:
+      # a just-published version can take minutes to show up there, and the action's own
+      # `published` output misses publishes, as it looks for "New tag:" lines the CLI no longer prints.
       - id: release-check
         env:
-          VERSION: ${{ steps.before.outputs.version }}
           ON_NPM: ${{ steps.before.outputs.on-npm }}
+          HAS_CHANGESETS: ${{ steps.changesets.outputs.hasChangesets }}
         run: |
           published=false
-          if [ "$ON_NPM" = "false" ]; then
-            for attempt in $(seq 1 12); do
-              if npm view "@typemf/core@$VERSION" version > /dev/null 2>&1; then
-                published=true
-                break
-              fi
-              sleep 5
-            done
+          if [ "$ON_NPM" = "false" ] && [ "$HAS_CHANGESETS" = "false" ]; then
+            published=true
           fi
           echo "published=$published" >> "$GITHUB_OUTPUT"
 
