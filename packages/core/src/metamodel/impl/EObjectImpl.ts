@@ -187,6 +187,25 @@ export abstract class EObjectImpl implements EObject {
   }
 
   /**
+   * @internal `target` has replaced the resolved `proxy` in `feature` (at `position` in a list);
+   * the store has already happened. Advances the model generation, so that cached computed values
+   * see the target, and notifies `RESOLVE`. Opposite references are left as they are, as in EMF;
+   * proxies in containment references are never replaced (see `ResourceSet.resolveFeature`).
+   */
+  eDidResolve(feature: EStructuralFeature, proxy: EObject, target: EObject, position: number | undefined): void {
+    EObjectImpl.modelGeneration++;
+    this.eNotify({
+      eventType: 'RESOLVE',
+      notifier: this,
+      feature,
+      oldValue: proxy,
+      newValue: target,
+      position,
+      wasSet: true,
+    });
+  }
+
+  /**
    * @internal `otherEnd` now references this object through the opposite of `feature`; makes
    * `feature` reference `otherEnd` too. A single-valued `feature` drops its previous value, whose
    * own opposite is cleared in turn.

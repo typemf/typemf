@@ -72,9 +72,18 @@ resource.getContents(); // root objects
 await resource.save();
 ```
 
+A reference into another document is loaded as a proxy (`eIsProxy()`), and reading it never loads
+anything. `resourceSet.resolve(proxy)` returns the object it stands for and leaves the proxy in
+place, so saving writes the reference as it was read. `resolveFeature(object, feature)` and
+`resolveAll(resourceOrObject)` replace the proxies with their targets where EMF does so when it
+reads a reference (not in references with `resolveProxies` false); a saved reference then names
+its target's current location. `resolveAll` returns the proxies it could not replace.
+
 ## Limitations
 
 - `EMap` is not supported.
+- Proxies in containment references are not replaced: EMF would make the holder their container
+  while they stay in their own document.
 
 ## License
 

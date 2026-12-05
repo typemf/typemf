@@ -129,6 +129,19 @@ export class BasicEList<T> implements EList<T> {
     this.items.push(item);
   }
 
+  /**
+   * @internal Replaces the element at `index` without containment, opposite, uniqueness or
+   * notification side effects, as replacing a resolved proxy needs (see
+   * `ResourceSet.resolveFeature`). Returns the element it replaced.
+   *
+   * @throws RangeError if `index` is out of bounds.
+   */
+  basicSet(index: number, item: T): T {
+    const old = this.get(index);
+    this.items[index] = item;
+    return old;
+  }
+
   /** @internal Removes without containment, opposite or notification side effects. */
   basicRemove(item: T): boolean {
     const index = this.items.indexOf(item);
