@@ -13,12 +13,12 @@ import {
   Resource,
   ResourceFactory,
   ResourceFactoryRegistry,
-  ResourceImpl,
   ResourceSet,
   EStructuralFeatureImpl,
   URI,
 } from '@typemf/core';
 import { EditRelay } from './edit-relay.js';
+import { HostObjectResource } from './host-object-resource.js';
 import { ObjectSnapshot } from './snapshot-object.js';
 import { wellKnownEcoreObject } from './well-known-ecore-id.js';
 import { WebviewObjectRegistry } from './webview-object-registry.js';
@@ -51,9 +51,9 @@ export async function resolveHostObject(resourceSet: ResourceSet, declaredType: 
 const dynamicFactory = new DynamicEFactoryImpl();
 
 /**
- * A snapshot's attributes/references include EVERY feature getEAllStructuralFeatures() reports -
- * including read-only derived ones (e.g. eAllSuperTypes) and impl-only bookkeeping (e.g.
- * ePackage, eContainingClass) that have no public eSet case at all (see this session's earlier
+ * A snapshot's attributes/references include every feature getEAllStructuralFeatures() reports
+ * except references to the container (see snapshotObject) - including read-only derived ones
+ * (e.g. eAllSuperTypes) and impl-only bookkeeping that have no public eSet case at all (see this session's earlier
  * needsImplOnlySetter/isReadOnlyFeature work). There is no public, runtime-checkable way to know
  * this ahead of time, so this relies on the generated code's own, already-thrown "has no feature
  * with id N" error to detect it - silently skipping exactly those, not a real error. Correct, not
@@ -324,7 +324,8 @@ export class SnapshotSerializer implements EObjectSerializer {
  * `objectRegistry` is shared across every object reconstructed this way (one per webview
  * session, not one per object - a fresh SnapshotSerializer is still constructed per
  * createResource() call, but they all record into the same registry), so a later edit on any of
- * them can find its own host id via WebviewObjectRegistry.hostIdFor.
+ * them can find its own host id via WebviewObjectRegistry.hostIdFor. Each object gets a
+ * HostObjectResource, which leaves it in its container when it becomes the resource's root.
  */
 export function registerHostProtocol(
   resourceFactoryRegistry: ResourceFactoryRegistry,
@@ -332,7 +333,7 @@ export function registerHostProtocol(
   editRelay?: EditRelay
 ): void {
   const factory: ResourceFactory = {
-    createResource: (uri: URI) => new ResourceImpl(uri, new SnapshotSerializer(objectRegistry, editRelay)),
+    createResource: (uri: URI) => new HostObjectResource(uri, new SnapshotSerializer(objectRegistry, editRelay)),
   };
   resourceFactoryRegistry.registerForProtocol(HOST_SCHEME, factory);
 }

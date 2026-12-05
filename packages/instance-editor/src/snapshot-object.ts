@@ -19,7 +19,9 @@ export interface ObjectSnapshot {
   attributes: Record<string, unknown>;
   /** Feature name -> id (or ids, many-valued) - every reference feature, containment included,
    *  per the "include containments as references" decision - no EObject value ever appears
-   *  directly in attributes. */
+   *  directly in attributes. Never a reference to the container (`isContainer()`), which EMF
+   *  does not persist either: the containment end describes the relation, and setting it in the
+   *  webview would put the object into its container's list a second time. */
   references: Record<string, string | string[] | undefined>;
   /**
    * Set only when obj is itself an EStructuralFeature - its own getFeatureID(), explicitly
@@ -58,6 +60,7 @@ export function snapshotObject(obj: EObject, ids: ObjectIdMap, proxies?: ProxyRe
   for (const feature of eClass.getEAllStructuralFeatures()) {
     const name = feature.getName();
     if (!name) continue; // a real, registered feature always has one; defensive only
+    if (isEReference(feature) && feature.isContainer()) continue;
     const value = obj.eGet(feature);
 
     if (isEReference(feature)) {
