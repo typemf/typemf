@@ -89,8 +89,13 @@ its target's current location. `resolveAll` returns the proxies it could not rep
   resolves proxies (the default).
 - `EList`: reference lists are always unique, as in EMF's generated code (EMF's dynamic objects
   honour `unique="false"`). Elements compare with `Object.is`, so two `Date` objects with the
-  same time are different elements. `move(fromIndex, toIndex)` takes its arguments in the
-  opposite order to EMF's `move(newPosition, oldPosition)`.
+  same time are different elements; the `wasSet` of a `SET` in a list compares the replaced
+  element with the feature's default value the same way, so a `Date` with the time of an `EDate`
+  default counts as different (EMF compares with `equals`). `move(fromIndex, toIndex)` takes its
+  arguments in the opposite order to EMF's `move(newPosition, oldPosition)`.
+- `unsettable` many-valued features have no set state of their own: a list counts as set while it
+  holds an element, so `clear()` unsets it and saving drops it. EMF keeps such a list set until
+  `eUnset()`, also when empty, and saves the empty list (an attribute `tags` as `tags=""`).
 
 ## License
 

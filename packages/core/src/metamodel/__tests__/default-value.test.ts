@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DynamicEFactoryImpl,
   EAttributeImpl,
   EClassImpl,
   EcorePackageImpl,
+  EDataTypeImpl,
   EEnumImpl,
   EEnumLiteralImpl,
+  EPackageImpl,
   EReferenceImpl,
 } from '../../index.js';
 
@@ -64,11 +67,39 @@ describe('EStructuralFeature.getDefaultValue()', () => {
     expect(attr.getDefaultValue()).toBe(2);
   });
 
-  it('is undefined for a many-valued feature and for a reference', () => {
-    expect(attribute(ecore.getEInt(), '1', -1).getDefaultValue()).toBeUndefined();
+  it('is undefined for a many-valued feature without a defaultValueLiteral and for a reference', () => {
+    expect(attribute(ecore.getEInt(), undefined, -1).getDefaultValue()).toBeUndefined();
+    expect(attribute(ecore.getEString(), undefined, -1).getDefaultValue()).toBeUndefined();
     const ref = new EReferenceImpl();
     ref.setEType(new EClassImpl());
     expect(ref.getDefaultValue()).toBeUndefined();
+  });
+
+  it('is the defaultValueLiteral converted to the type for a many-valued feature, as EMF (#100)', () => {
+    expect(attribute(ecore.getEInt(), '1', -1).getDefaultValue()).toBe(1);
+    expect(attribute(ecore.getEString(), 'd', -1).getDefaultValue()).toBe('d');
+  });
+
+  it('is undefined for a literal that is not a value of the type, as EMF (#100)', () => {
+    for (const upperBound of [1, -1]) {
+      const attr = attribute(ecore.getEInt(), 'abc', upperBound);
+      expect(attr.getDefaultValue()).toBeUndefined();
+      expect(attr.eIsSet(ecore.getEStructuralFeature_DefaultValue())).toBe(false);
+    }
+  });
+
+  it('is undefined for a data type that is not serializable, as EMF (#100)', () => {
+    const opaque = new EDataTypeImpl();
+    opaque.setName('Opaque');
+    opaque.setSerializable(false);
+    const pkg = new EPackageImpl();
+    pkg.setName('n');
+    pkg.getEClassifiers().add(opaque);
+    pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+
+    for (const upperBound of [1, -1]) {
+      expect(attribute(opaque, 'x', upperBound).getDefaultValue()).toBeUndefined();
+    }
   });
 
   it("matches Ecore's own declared defaults", () => {

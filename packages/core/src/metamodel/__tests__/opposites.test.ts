@@ -223,6 +223,31 @@ describe('opposite (inverse) reference maintenance - notifications', () => {
     expect(notifications).toEqual(['ADD projects 0']);
   });
 
+  it('many-to-many: the ADD on an empty opposite end notifies wasSet false, the next true (#100)', () => {
+    const m = buildOppositeMetamodel();
+    const alice = m.newPerson();
+    const [apollo, gemini] = [m.newProject(), m.newProject()];
+    const wasSet: boolean[] = [];
+    alice.onDidChange((n) => wasSet.push(n.wasSet));
+
+    list(apollo, m.membersRef).add(alice);
+    list(gemini, m.membersRef).add(alice);
+
+    expect(wasSet).toEqual([false, true]);
+  });
+
+  it('containment: setting the back-pointer notifies the empty container ADD with wasSet false (#100)', () => {
+    const m = buildOppositeMetamodel();
+    const sales = m.newDepartment();
+    const notifications: string[] = [];
+    sales.onDidChange((n) => notifications.push(`${n.eventType} ${n.feature?.getName()} ${n.wasSet}`));
+
+    m.newPerson().eSet(m.departmentRef, sales);
+    m.newPerson().eSet(m.departmentRef, sales);
+
+    expect(notifications).toEqual(['ADD employees false', 'ADD employees true']);
+  });
+
   it('many-to-many: removing on one side fires REMOVE on the opposite end too', () => {
     const m = buildOppositeMetamodel();
     const alice = m.newPerson();

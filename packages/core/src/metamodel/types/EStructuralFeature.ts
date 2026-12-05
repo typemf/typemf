@@ -18,7 +18,9 @@ export interface EStructuralFeature extends ETypedElement {
   setDefaultValueLiteral(value: string | undefined): void;
   /**
    * The value of the feature while it is unset: `defaultValueLiteral` converted to the feature's
-   * type, or else the type's default value.
+   * type (`undefined` when the literal is not a value of the type or the type is not serializable),
+   * or else the type's default value for a single-valued feature and `undefined` for a many-valued
+   * one.
    */
   getDefaultValue(): unknown;
   /** Whether being unset is distinct from holding the default value. */

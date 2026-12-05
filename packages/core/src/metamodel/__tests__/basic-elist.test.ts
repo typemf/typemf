@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BasicEList,
   createInstanceOf,
@@ -35,6 +35,9 @@ function describeNotification(known: unknown[], n: Notification): unknown[] {
  *     EAttribute tags       : EString[*] (unique)
  *     EAttribute notes      : EString[*], unique = false
  *     EAttribute values     : EDouble[*] (unique)
+ *     EAttribute utags      : EString[*], unique = false, unsettable
+ *     EAttribute dnames     : EString[*], unique = false, defaultValueLiteral = "d"
+ *     EAttribute numbers    : EInt[*], unique = false, defaultValueLiteral = "abc" (not an EInt)
  *     EReference books      : Book[*], containment
  *     EReference favourites : Book[*], unique = false
  *   EClass Book
@@ -79,6 +82,12 @@ function buildListModel() {
   const tags = attr('tags', ecore.getEString());
   const notes = attr('notes', ecore.getEString(), false);
   const values = attr('values', ecore.getEDouble());
+  const utags = attr('utags', ecore.getEString(), false);
+  utags.setUnsettable(true);
+  const dnames = attr('dnames', ecore.getEString(), false);
+  dnames.setDefaultValueLiteral('d');
+  const numbers = attr('numbers', ecore.getEInt(), false);
+  numbers.setDefaultValueLiteral('abc');
   const books = ref(libraryClass, 'books', bookClass, -1, true);
   const favourites = ref(libraryClass, 'favourites', bookClass, -1);
   favourites.setUnique(false);
@@ -102,7 +111,7 @@ function buildListModel() {
     return notifications;
   };
   return {
-    features: { tags, notes, values, books, favourites, author, works },
+    features: { tags, notes, values, utags, dnames, numbers, books, favourites, author, works },
     newLibrary: () => createInstanceOf(libraryClass),
     newBook: () => createInstanceOf(bookClass),
     newWriter: () => createInstanceOf(writerClass),
@@ -380,6 +389,79 @@ describe('EList.set()', () => {
     expect(tags.toArray()).toEqual(['a', 'x', 'c']);
     expect(notifications.map((n) => n.notifier === library)).toEqual([true]);
     expect(notifications.map((n) => describeNotification([], n))).toEqual([['SET', 'tags', 'b', 'x', 1]]);
+  });
+
+  it('notifies wasSet false when it replaces null, as EMF for a feature without a default (#100)', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const notes = listOf<string | null>(library, features.notes);
+    notes.addAll([null, 'b']);
+    const notifications = recordOn(library);
+
+    notes.set(0, 'a');
+    notes.set(1, 'c');
+
+    expect(notifications.map((n) => `${n.eventType} ${n.position} ${n.wasSet}`)).toEqual(['SET 0 false', 'SET 1 true']);
+  });
+
+  it('notifies wasSet true when it replaces null in an unsettable feature, as EMF (#100)', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const utags = listOf<string | null>(library, features.utags);
+    const notifications = recordOn(library);
+
+    utags.add(null);
+    utags.set(0, 'x');
+
+    expect(notifications.map((n) => `${n.eventType} ${n.wasSet}`)).toEqual(['ADD false', 'SET true']);
+  });
+
+  it("notifies wasSet false when it replaces the feature's default value, as EMF (#100)", () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const dnames = listOf<string | null>(library, features.dnames);
+    const notifications = recordOn(library);
+
+    dnames.add('d');
+    dnames.set(0, 'x');
+    dnames.add(null);
+    dnames.set(1, 'y');
+
+    expect(notifications.map((n) => `${n.eventType} ${n.position} ${n.wasSet}`)).toEqual([
+      'ADD 0 false',
+      'SET 0 false',
+      'ADD 1 true',
+      'SET 1 true',
+    ]);
+  });
+
+  it('reads the default value for wasSet only when a listener receives the SET (#100)', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const dnames = listOf<string>(library, features.dnames);
+    dnames.addAll(['a', 'b']);
+    const getDefaultValue = vi.spyOn(features.dnames, 'getDefaultValue');
+
+    dnames.set(0, 'x');
+    expect(getDefaultValue).not.toHaveBeenCalled();
+
+    const notifications = recordOn(library);
+    dnames.set(1, 'y');
+    expect(getDefaultValue).toHaveBeenCalled();
+    expect(notifications.map((n) => `${n.eventType} ${n.position} ${n.wasSet}`)).toEqual(['SET 1 true']);
+  });
+
+  it('works with a defaultValueLiteral that is not a value of the type (#100)', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const numbers = listOf<number>(library, features.numbers);
+    numbers.add(1);
+    const notifications = recordOn(library);
+
+    expect(numbers.set(0, 2)).toBe(1);
+
+    expect(numbers.toArray()).toEqual([2]);
+    expect(notifications.map((n) => `${n.eventType} ${n.wasSet}`)).toEqual(['SET true']);
   });
 
   it('rejects a value of a unique list that is at another index', () => {
