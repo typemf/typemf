@@ -1,4 +1,5 @@
 import { BasicEList } from './BasicEList.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { ETypedElementImpl } from './ETypedElementImpl.js';
 import { getEcorePackageRef } from './EcorePackageRef.js';
 import { EClass } from '../types/EClass.js';
@@ -74,18 +75,22 @@ export class EParameterImpl extends ETypedElementImpl implements EParameter {
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 10: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eOperation;
-        this._eOperation = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eOperation;
+          this._eOperation = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }

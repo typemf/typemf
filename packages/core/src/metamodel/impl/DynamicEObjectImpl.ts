@@ -34,21 +34,33 @@ export class DynamicEObjectImpl extends EObjectImpl {
     const id = this.dynamicEClass.getFeatureID(feature);
 
     if (feature.isMany()) {
+      // As EMF: clear(), then addAll(). `value` is read after the clear, so eSet(f, eGet(f))
+      // leaves the list empty.
       const list = this.requireList(feature);
-      // Snapshot first: `value` may be this very list (eSet(f, eGet(f))).
-      const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
       list.clear();
-      for (const item of items) list.add(item);
+      list.addAll((value ?? []) as Iterable<unknown>);
       return;
     }
 
     const oldValue = this.values.get(id);
-    if (oldValue === value) return;
-    const wasSet = this.eIsSet(feature);
-    this.values.set(id, value);
-    this.eDidRemove(feature, oldValue);
-    this.eDidAdd(feature, value);
-    this.eNotify({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });
+    this.runAsOperation(feature, () => {
+      const wasSet = this.eIsSet(feature);
+      this.values.set(id, value);
+      // The same value again changes nothing but still notifies, as EMF: a touch SET.
+      if (oldValue !== value) {
+        this.eDidRemove(feature, oldValue);
+        this.eDidAdd(feature, value);
+      }
+      this.eAddNotification({
+        eventType: 'SET',
+        notifier: this,
+        feature,
+        oldValue,
+        newValue: value,
+        position: undefined,
+        wasSet,
+      });
+    });
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
@@ -67,18 +79,22 @@ export class DynamicEObjectImpl extends EObjectImpl {
       this.requireList(feature).clear();
       return;
     }
-    const wasSet = this.eIsSet(feature);
-    const oldValue = this.values.get(id);
-    this.values.delete(id);
-    this.eDidRemove(feature, oldValue);
-    this.eNotify({
-      eventType: 'UNSET',
-      notifier: this,
-      feature,
-      oldValue,
-      newValue: undefined,
-      position: undefined,
-      wasSet,
+    this.runAsOperation(feature, () => {
+      const wasSet = this.eIsSet(feature);
+      const oldValue = this.values.get(id);
+      this.values.delete(id);
+      this.eDidRemove(feature, oldValue);
+      // As EMF: an unsettable feature notifies UNSET, any other a SET to its default value.
+      if (!this.eNotificationRequired()) return;
+      this.eAddNotification({
+        eventType: feature.isUnsettable() ? 'UNSET' : 'SET',
+        notifier: this,
+        feature,
+        oldValue,
+        newValue: feature.getDefaultValue(),
+        position: undefined,
+        wasSet,
+      });
     });
   }
 
@@ -89,6 +105,15 @@ export class DynamicEObjectImpl extends EObjectImpl {
     } else {
       this.values.set(id, value);
     }
+  }
+
+  /**
+   * Runs a change of a single-valued `feature`; for a reference as one operation (see
+   * `EObjectImpl.eRunInChain`), since it may change containers and opposite ends too.
+   */
+  private runAsOperation(feature: EStructuralFeature, change: () => void): void {
+    if ('isContainment' in feature) EObjectImpl.eRunInChain(change);
+    else change();
   }
 
   private requireList(feature: EStructuralFeature): BasicEList<unknown> {

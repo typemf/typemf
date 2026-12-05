@@ -39,9 +39,8 @@ export class ETypeParameterImpl extends ENamedElementImpl implements ETypeParame
     switch (feature.getFeatureID()) {
       case 2: {
         const list = this._eBounds;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EGenericType);
+        list.addAll((value ?? []) as Iterable<EGenericType>);
         return;
       }
 
@@ -84,7 +83,7 @@ export class ETypeParameterImpl extends ENamedElementImpl implements ETypeParame
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 2:
-        this._eBoundsCache?.clear();
+        this._eBounds.clear();
         return;
 
       default:

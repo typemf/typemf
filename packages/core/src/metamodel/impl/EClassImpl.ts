@@ -428,12 +428,13 @@ export class EClassImpl extends EClassifierImpl implements EClass {
     switch (feature.getFeatureID()) {
       case 8: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -446,12 +447,13 @@ export class EClassImpl extends EClassifierImpl implements EClass {
       }
       case 9: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -464,33 +466,29 @@ export class EClassImpl extends EClassifierImpl implements EClass {
       }
       case 10: {
         const list = this._eSuperTypes;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EClass);
+        list.addAll((value ?? []) as Iterable<EClass>);
         return;
       }
 
       case 11: {
         const list = this._eOperations;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EOperation);
+        list.addAll((value ?? []) as Iterable<EOperation>);
         return;
       }
 
       case 21: {
         const list = this._eStructuralFeatures;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EStructuralFeature);
+        list.addAll((value ?? []) as Iterable<EStructuralFeature>);
         return;
       }
 
       case 22: {
         const list = this._eGenericSuperTypes;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EGenericType);
+        list.addAll((value ?? []) as Iterable<EGenericType>);
         return;
       }
 
@@ -592,15 +590,17 @@ export class EClassImpl extends EClassifierImpl implements EClass {
         const oldValue = this._abstract;
         this._abstract = false;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
@@ -609,32 +609,34 @@ export class EClassImpl extends EClassifierImpl implements EClass {
         const oldValue = this._interface;
         this._interface = false;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
       case 10:
-        this._eSuperTypesCache?.clear();
+        this._eSuperTypes.clear();
         return;
 
       case 11:
-        this._eOperationsCache?.clear();
+        this._eOperations.clear();
         return;
 
       case 21:
-        this._eStructuralFeaturesCache?.clear();
+        this._eStructuralFeatures.clear();
         return;
 
       case 22:
-        this._eGenericSuperTypesCache?.clear();
+        this._eGenericSuperTypes.clear();
         return;
 
       default:

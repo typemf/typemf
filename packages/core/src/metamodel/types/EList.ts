@@ -12,6 +12,10 @@
  *
  * Indexes must be integers in range; methods that take one throw a `RangeError` otherwise and
  * change nothing.
+ *
+ * Each method that changes the list is one operation: the owner's listeners, and those of the
+ * objects whose containers and opposites it changes, are notified after its last change (see
+ * `EObject.onDidChange`).
  */
 export interface EList<T> extends Iterable<T> {
   /** Number of elements. */
@@ -43,7 +47,14 @@ export interface EList<T> extends Iterable<T> {
   addAt(index: number, item: T): void;
 
   /**
-   * Appends every element of `items`, in order, as if by add().
+   * Appends every element of `items`, in order; a unique list skips those already present and
+   * repeated ones. `items` is read before anything is added, so it may be this list (a list that
+   * is not unique then holds its elements twice) or a list the elements leave on being added.
+   *
+   * Notifies one `ADD_MANY` at the former size when it adds two or more elements, an `ADD` when it
+   * adds one and nothing when it adds none, as EMF. The `ADD_MANY`'s `newValue` is, on a unique
+   * list, a new array of the added elements; otherwise, as EMF, `items` itself if it is an array
+   * or an `EList` (it may be this list), and a copy for any other iterable.
    *
    * @returns whether the list changed.
    */
@@ -76,7 +87,21 @@ export interface EList<T> extends Iterable<T> {
    */
   removeAt(index: number): T;
 
-  /** Removes every element, with the same side effects as removing each one. */
+  /**
+   * Removes every occurrence of every element of `items` (compared with `Object.is`); `items` is
+   * read first, so it may be this list. Notifies one `REMOVE_MANY` when it removes two or more
+   * elements, with their former indexes in `newValue` and the first of them as `position`; a
+   * `REMOVE` when it removes one, nothing when it removes none, as EMF.
+   *
+   * @returns whether the list changed.
+   */
+  removeAll(items: Iterable<T>): boolean;
+
+  /**
+   * Removes every element, with the same side effects as removing each one. Notifies one
+   * `REMOVE_MANY` without positions, a `REMOVE` at 0 for a single element, and an empty
+   * `REMOVE_MANY` with `wasSet` `false` when the list was empty, as EMF.
+   */
   clear(): void;
 
   /**

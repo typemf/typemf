@@ -96,6 +96,15 @@ its target's current location. `resolveAll` returns the proxies it could not rep
 - `unsettable` many-valued features have no set state of their own: a list counts as set while it
   holds an element, so `clear()` unsets it and saving drops it. EMF keeps such a list set until
   `eUnset()`, also when empty, and saves the empty list (an attribute `tags` as `tags=""`).
+- `unsettable` single-valued features of generated classes have no set state either: for a
+  primitive-typed feature, `eIsSet` compares the value with the default, so `eSet` of the default
+  leaves the feature unset (EMF: set). Dynamic objects count a feature as set while it holds a
+  value, so there `eSet` of the default sets it, as in EMF.
+- `EList` has no `addAll(index, items)` and no `retainAll`. `removeAll` with an object that a
+  proxy in the list was resolved to leaves the proxy in place.
+- Resources have no listeners: adding to or removing from `getContents()` notifies nothing.
+- An operation that throws after it changed the model notifies nothing, as in EMF, so listeners
+  miss the changes it made.
 
 ## License
 

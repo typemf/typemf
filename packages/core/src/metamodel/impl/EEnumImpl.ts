@@ -56,9 +56,8 @@ export class EEnumImpl extends EDataTypeImpl implements EEnum {
     switch (feature.getFeatureID()) {
       case 9: {
         const list = this._eLiterals;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EEnumLiteral);
+        list.addAll((value ?? []) as Iterable<EEnumLiteral>);
         return;
       }
 
@@ -101,7 +100,7 @@ export class EEnumImpl extends EDataTypeImpl implements EEnum {
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 9:
-        this._eLiteralsCache?.clear();
+        this._eLiterals.clear();
         return;
 
       default:

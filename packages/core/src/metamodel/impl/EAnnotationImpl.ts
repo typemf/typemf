@@ -1,5 +1,6 @@
 import { BasicEList } from './BasicEList.js';
 import { EModelElementImpl } from './EModelElementImpl.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { getEcorePackageRef } from './EcorePackageRef.js';
 import { EAnnotation } from '../types/EAnnotation.js';
 import { EClass } from '../types/EClass.js';
@@ -88,12 +89,13 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
     switch (feature.getFeatureID()) {
       case 1: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -106,43 +108,43 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
       }
       case 2: {
         const list = this._details;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EStringToStringMapEntry);
+        list.addAll((value ?? []) as Iterable<EStringToStringMapEntry>);
         return;
       }
 
       case 3: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
-        const wasSet = this.eIsSet(feature);
-        this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
-          eventType: 'SET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: value,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          this.eBasicSetValue(feature, value);
+          if (oldValue !== value) {
+            this.eDidRemove(feature, oldValue);
+            this.eDidAdd(feature, value);
+          }
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: value,
+            position: undefined,
+            wasSet,
+          });
         });
         return;
       }
       case 4: {
         const list = this._contents;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EObject);
+        list.addAll((value ?? []) as Iterable<EObject>);
         return;
       }
 
       case 5: {
         const list = this._references;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EObject);
+        list.addAll((value ?? []) as Iterable<EObject>);
         return;
       }
 
@@ -209,45 +211,51 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
         const oldValue = this._source;
         this._source = undefined;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
       case 2:
-        this._detailsCache?.clear();
+        this._details.clear();
         return;
 
       case 3: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eModelElement;
-        this._eModelElement = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eModelElement;
+          this._eModelElement = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }
 
       case 4:
-        this._contentsCache?.clear();
+        this._contents.clear();
         return;
 
       case 5:
-        this._referencesCache?.clear();
+        this._references.clear();
         return;
 
       default:

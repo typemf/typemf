@@ -77,6 +77,24 @@ describe('findOtherEndNotifications', () => {
     expect([...findOtherEndNotifications(notifications)]).toEqual([0]);
   });
 
+  it('pairs a merged SET of a moved child with both the old container’s REMOVE and the new one’s ADD (#102)', () => {
+    const [from, to] = [new EOperationImpl(), new EOperationImpl()];
+    const parameter = new EParameterImpl();
+    from.getEParameters().add(parameter);
+    const notifications = record(from, to, parameter);
+
+    to.getEParameters().add(parameter);
+
+    expect(notifications.map((n) => `${n.eventType} ${n.feature?.getName()}`)).toEqual([
+      'REMOVE eParameters',
+      'SET eOperation',
+      'ADD eParameters',
+    ]);
+    expect(notifications[1]!.oldValue).toBe(from);
+    expect(notifications[1]!.newValue).toBe(to);
+    expect([...findOtherEndNotifications(notifications)]).toEqual([1]);
+  });
+
   it('picks nothing in changes to unrelated objects', () => {
     const operation = new EOperationImpl();
     const notifications = record(operation);

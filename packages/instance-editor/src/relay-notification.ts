@@ -23,7 +23,7 @@ function encodeWireValue(
 /**
  * Translates one already-happened local Notification into the ApplyEditRequest asking the host
  * to replay the equivalent change on the real object - or undefined if it can't or shouldn't be
- * relayed at all (an event type the webview's edits never fire, a notifier/feature this
+ * relayed at all (an event type the relay never sends, a notifier/feature this
  * registry has no host id for, or a reference value with nothing to reference on the host side).
  *
  * `requestId` is the caller's own to mint (see host-message-uri-converter.ts's own
@@ -31,7 +31,7 @@ function encodeWireValue(
  */
 /**
  * A relayNotification outcome that isn't a real ApplyEditRequest: either a genuinely expected,
- * silent no-op (an event type the webview's edits never fire), or a real
+ * silent no-op (an event type the relay never sends, see EditRelay.asSingleEdits), or a real
  * problem worth surfacing (the edit happened locally but there is nothing to tell the host to
  * apply it to/with, or no way to encode the value at all) - see RelayFailure's own reason field
  * for which. Kept as a distinct return shape from `undefined`-meaning-only-"skip silently", so
@@ -53,7 +53,7 @@ export function relayNotification(
     notification.eventType !== 'REMOVE' &&
     notification.eventType !== 'MOVE'
   ) {
-    return undefined; // not one of the event types the webview's edits fire
+    return undefined; // RESOLVE, CREATE; EditRelay expands ADD_MANY and REMOVE_MANY first
   }
 
   const objectId = registry.hostIdFor(notification.notifier);

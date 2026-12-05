@@ -7,6 +7,7 @@ import { EReference } from '../types/EReference.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { Notification } from '../types/Notification.js';
 import { BasicEList } from './BasicEList.js';
+import { handOverNotification, runInNotificationChain } from './NotificationChain.js';
 import { UnmodifiableEList } from './UnmodifiableEList.js';
 
 interface Listener {
@@ -104,9 +105,12 @@ export abstract class EObjectImpl implements EObject {
   }
 
   /**
-   * Passes `notification` to the listeners registered for its feature or for all
-   * features, unless delivery is turned off. Called by generated code once per change, not by
-   * eDidAdd/eDidRemove: a single SET calls both of those.
+   * Delivers `notification` now to the listeners registered for its feature or for all features,
+   * unless delivery is turned off or no listener is registered, as EMF's `eNotify`. Changes do not
+   * call it directly but hand their notifications over with {@link eAddNotification}: within an
+   * operation they are collected, merged where EMF merges them, and passed to `eNotify` once each
+   * after the operation's last change. An override of `eNotify` therefore sees each delivered
+   * notification once.
    */
   eNotify(notification: Notification): void {
     if (!this.eNotificationRequired()) return;
@@ -118,9 +122,37 @@ export abstract class EObjectImpl implements EObject {
   }
 
   /**
-   * @internal Whether `eNotify` would deliver a notification: delivery is on and a listener is
-   * registered. Lets a caller skip computing a notification nobody receives, as EMF's
-   * `eNotificationRequired()`.
+   * Runs `change`, one operation on the model, and delivers the notifications it causes
+   * after its last change, as EMF's `NotificationChain`: listeners see the finished model, and the
+   * changes to other objects (containers, opposite ends) come first. A notification continuing an
+   * earlier one of the same object and feature is merged into it (see `mergeNotifications`), such
+   * as the two `SET`s of a child moved to another container, or the `REMOVE`s from one list.
+   *
+   * A nested call joins the outer operation. A listener that changes the model during delivery
+   * runs its own operation, delivered before the outer delivery goes on. If `change` throws,
+   * nothing is delivered and the error propagates, as in EMF. Called by generated code; lists and
+   * a resource's contents call `runInNotificationChain`, which this delegates to.
+   */
+  protected static eRunInChain<T>(change: () => T): T {
+    return runInNotificationChain(change);
+  }
+
+  /**
+   * Hands over `notification` of a change this object has made, as EMF's generated code adds a
+   * notification to its `NotificationChain` (`msgs.add(notification)`) or, without one, calls
+   * `eNotify`: within an operation ({@link eRunInChain}) it is added to the operation's chain and
+   * delivered, merged, after its last change; otherwise {@link eNotify} delivers it at once.
+   * Nothing happens unless {@link eNotificationRequired}. Called by generated code once per change,
+   * not by eDidAdd/eDidRemove: a single SET calls both of those.
+   */
+  protected eAddNotification(notification: Notification): void {
+    handOverNotification(notification);
+  }
+
+  /**
+   * Whether `eNotify` would deliver a notification: delivery is on and a listener is registered.
+   * Lets a caller skip computing a notification nobody receives, as EMF's
+   * `eNotificationRequired()`. Called by lists and by generated code.
    */
   eNotificationRequired(): boolean {
     return this.deliverFlag && this.listeners.length > 0;
@@ -212,7 +244,7 @@ export abstract class EObjectImpl implements EObject {
    */
   eDidResolve(feature: EStructuralFeature, proxy: EObject, target: EObject, position: number | undefined): void {
     EObjectImpl.modelGeneration++;
-    this.eNotify({
+    this.eAddNotification({
       eventType: 'RESOLVE',
       notifier: this,
       feature,
@@ -237,7 +269,7 @@ export abstract class EObjectImpl implements EObject {
       list.basicAdd(otherEnd);
       // Unchanged if otherEnd was already in the list.
       if (list.size() > sizeBefore) {
-        this.eNotify({
+        this.eAddNotification({
           eventType: 'ADD',
           notifier: this,
           feature,
@@ -253,7 +285,7 @@ export abstract class EObjectImpl implements EObject {
       const wasSet = this.eIsSet(feature);
       this.eBasicSetValue(feature, otherEnd);
       this.eDidRemove(feature, oldValue);
-      this.eNotify({
+      this.eAddNotification({
         eventType: 'SET',
         notifier: this,
         feature,
@@ -323,7 +355,7 @@ export abstract class EObjectImpl implements EObject {
       const list = this.eBasicList(feature);
       const position = list.indexOf(value);
       if (list.basicRemove(value)) {
-        this.eNotify({
+        this.eAddNotification({
           eventType: 'REMOVE',
           notifier: this,
           feature,
@@ -336,7 +368,7 @@ export abstract class EObjectImpl implements EObject {
     } else if (this.eGet(feature) === value) {
       const wasSet = this.eIsSet(feature);
       this.eBasicSetValue(feature, undefined);
-      this.eNotify({
+      this.eAddNotification({
         eventType: 'SET',
         notifier: this,
         feature,

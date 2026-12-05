@@ -45,8 +45,10 @@ export interface EObject {
 
   /**
    * Sets `feature` to `value`. For a many-valued feature, `value` is an iterable that replaces the
-   * list's contents (`undefined` or `null` clears it). Containers and opposite references are
-   * updated, and listeners are notified.
+   * list's contents (`undefined` or `null` clears it): as EMF, the list is cleared, then
+   * `addAll(value)` is called, notifying a `REMOVE_MANY` (an empty one if the list was empty) and
+   * then the additions. `value` is read after the clear, so `eSet(f, eGet(f))` empties the list.
+   * Containers and opposite references are updated, and listeners are notified.
    *
    * @throws Error if `feature` is not one of `eClass().getEAllStructuralFeatures()`.
    */
@@ -62,7 +64,10 @@ export interface EObject {
 
   /**
    * Unsets `feature`: a single-valued feature returns to its default value, a many-valued feature
-   * is cleared.
+   * is cleared. As EMF, a single-valued feature that is `unsettable` notifies `UNSET`, any other a
+   * `SET` with its default value (`EStructuralFeature.getDefaultValue()`) as `newValue`, also when
+   * it was not set. Ecore's own `eType`, `eGenericType`, `instanceClassName` and `instanceTypeName`
+   * are `unsettable` but notify a `SET` to `undefined`, as EMF.
    *
    * @throws Error if `feature` is not one of `eClass().getEAllStructuralFeatures()`.
    */
@@ -83,8 +88,16 @@ export interface EObject {
 
   /**
    * Registers `listener` for changes to this object, or only to `feature` if given. Listeners
-   * are called synchronously, in registration order, after each change. An exception thrown by a
-   * listener propagates to the code that made the change, and later listeners are not called.
+   * are called synchronously, in registration order, after each operation (an `eSet`, `eUnset` or
+   * list method): once it has made all its changes, its notifications are delivered in the order
+   * they were made, so the changes to other objects (an old container, the other end of an
+   * opposite reference) come before the edited object's own. As EMF, a notification that
+   * continues an earlier one of the same object and feature within the operation is merged into
+   * it: a child moved to another container gets one `SET` from the old to the new container, and
+   * several removals from one list one `REMOVE_MANY`. A listener that changes the model runs a new
+   * operation, whose notifications are delivered before the remaining ones. An exception thrown by
+   * a listener propagates to the code that made the change, and later listeners are not called.
+   * An object is notified only if it had a listener and delivery on when it changed.
    *
    * @returns a handle whose `dispose()` removes the listener.
    */

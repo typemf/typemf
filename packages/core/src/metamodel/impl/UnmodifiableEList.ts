@@ -55,6 +55,12 @@ export class UnmodifiableEList<T> extends BasicEList<T> {
   }
 
   /** @throws Error always. */
+  override removeAll(items: Iterable<T>): boolean {
+    this.rejectChange();
+    return super.removeAll(items);
+  }
+
+  /** @throws Error always. */
   override clear(): void {
     this.rejectChange();
     super.clear();

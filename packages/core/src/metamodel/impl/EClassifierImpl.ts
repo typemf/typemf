@@ -179,12 +179,13 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
     switch (feature.getFeatureID()) {
       case 2: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -197,12 +198,13 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
       }
       case 5: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -215,9 +217,8 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
       }
       case 7: {
         const list = this._eTypeParameters;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as ETypeParameter);
+        list.addAll((value ?? []) as Iterable<ETypeParameter>);
         return;
       }
 
@@ -283,18 +284,8 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 2: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._instanceClassName;
-        this._instanceClassName = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          this.setInstanceClassName(undefined);
         });
         return;
       }
@@ -304,54 +295,50 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
         const oldValue = this._instanceClass;
         this._instanceClass = undefined;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
       case 5: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._instanceTypeName;
-        this._instanceTypeName = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          this.setInstanceTypeName(undefined);
         });
         return;
       }
 
       case 6: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._ePackage;
-        this._ePackage = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._ePackage;
+          this._ePackage = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }
 
       case 7:
-        this._eTypeParametersCache?.clear();
+        this._eTypeParameters.clear();
         return;
 
       default:
