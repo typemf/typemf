@@ -3,6 +3,8 @@ import {
   DynamicEFactoryImpl,
   EClass,
   EcorePackageImpl,
+  EList,
+  EReference,
   EObject,
   EObjectSerializer,
   isEClass,
@@ -10,6 +12,7 @@ import {
   isEReference,
   isEStructuralFeature,
   createProxy,
+  getProxyURI,
   Resource,
   ResourceFactory,
   ResourceFactoryRegistry,
@@ -49,6 +52,26 @@ export async function resolveHostObject(resourceSet: ResourceSet, declaredType: 
 }
 
 const dynamicFactory = new DynamicEFactoryImpl();
+
+/** Keep the host's list position when a reconstructed object replaces its proxy. */
+function replaceOppositeProxy(obj: EObject, uri: URI, feature: EReference, target: EObject): void {
+  const opposite = feature.getEOpposite();
+  if (!opposite?.isMany() || feature.isContainment() || opposite.isContainment() || target.eIsProxy()) return;
+
+  const list = target.eGet(opposite) as EList<EObject>;
+  const resolvedIndex = list.indexOf(obj);
+  if (resolvedIndex < 0) return;
+
+  const proxy = list.find((entry) => getProxyURI(entry)?.equals(uri) === true);
+  if (!proxy) return;
+
+  // Linking the incoming reference already added the real object to the opposite list.
+  // Removing its proxy updates only that placeholder's back-reference.
+  const proxyIndex = list.indexOf(proxy);
+  list.removeAt(proxyIndex);
+  if (resolvedIndex > proxyIndex) list.move(resolvedIndex - 1, proxyIndex);
+  else if (resolvedIndex < proxyIndex - 1) list.move(resolvedIndex, proxyIndex - 1);
+}
 
 /**
  * A snapshot's attributes/references include every feature getEAllStructuralFeatures() reports
@@ -261,6 +284,7 @@ export class SnapshotSerializer implements EObjectSerializer {
       return eager ? resourceSet.resolve(proxy) : proxy;
     };
 
+    const objectUri = uriForId(snapshot.id);
     for (const [name, refValue] of Object.entries(snapshot.references)) {
       const feature = eClass.getEStructuralFeature(name);
       if (!feature || !isEReference(feature) || refValue === undefined) continue;
@@ -268,9 +292,15 @@ export class SnapshotSerializer implements EObjectSerializer {
       await trySet(async () => {
         if (feature.isMany()) {
           const list = obj.eGet(feature) as { add(v: unknown): void };
-          for (const id of refValue as string[]) list.add(await resolveReference(id, declaredType));
+          for (const id of refValue as string[]) {
+            const target = await resolveReference(id, declaredType);
+            list.add(target);
+            replaceOppositeProxy(obj, objectUri, feature, target);
+          }
         } else {
-          obj.eSet(feature, await resolveReference(refValue as string, declaredType));
+          const target = await resolveReference(refValue as string, declaredType);
+          obj.eSet(feature, target);
+          replaceOppositeProxy(obj, objectUri, feature, target);
         }
       });
     }
