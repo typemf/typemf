@@ -85,13 +85,13 @@ describe('relayNotification', () => {
     expect(outcome && 'reason' in outcome).toBe(true);
   });
 
-  it('returns undefined for event types that are not relayed, such as MOVE', () => {
+  it('returns undefined for event types that are not relayed, such as RESOLVE', () => {
     const { bookClass, titleAttr } = buildFixture();
     const registry = new WebviewObjectRegistry();
     registry.record(bookClass, 'host-class-1');
     registry.record(titleAttr, 'host-feature-1');
 
-    const notification = setNotification({ eventType: 'MOVE', notifier: bookClass, feature: titleAttr });
+    const notification = setNotification({ eventType: 'RESOLVE', notifier: bookClass, feature: titleAttr });
     expect(relayNotification(notification, registry, 'r3')).toBeUndefined();
   });
 
@@ -210,4 +210,76 @@ describe('relayNotification', () => {
     expect(outcome).toBeDefined();
     expect(outcome && 'reason' in outcome).toBe(true);
   });
+
+  it('a SET in a list carries the new and the replaced element and their position', () => {
+    const { bookClass, tagsAttr, registry } = buildListFixture();
+
+    const notification = setNotification({
+      notifier: bookClass,
+      feature: tagsAttr,
+      oldValue: 'a',
+      newValue: 'c',
+      position: 2,
+      wasSet: true,
+    });
+    const request = expectRequest(relayNotification(notification, registry, 'r9'));
+
+    expect(request).toMatchObject({ eventType: 'SET', value: { primitive: 'c' }, oldValue: { primitive: 'a' } });
+    expect(request.position).toBe(2);
+  });
+
+  it('a MOVE carries the element, its new position and its former one', () => {
+    const { bookClass, tagsAttr, registry } = buildListFixture();
+
+    const notification = setNotification({
+      eventType: 'MOVE',
+      notifier: bookClass,
+      feature: tagsAttr,
+      oldValue: 2,
+      newValue: 'a',
+      position: 0,
+      wasSet: true,
+    });
+    const request = expectRequest(relayNotification(notification, registry, 'r10'));
+
+    expect(request).toMatchObject({ eventType: 'MOVE', value: { primitive: 'a' }, position: 0, oldPosition: 2 });
+    expect(request.oldValue).toBeUndefined();
+  });
+
+  it('a SET in a reference list whose replaced element has no host id is a RelayFailure', () => {
+    const { bookClass, booksRef, registry } = buildListFixture();
+    const newBook = new EClassImpl();
+    registry.record(newBook, 'host-book-1');
+
+    const notification = setNotification({
+      notifier: bookClass,
+      feature: booksRef,
+      oldValue: new EClassImpl(), // never recorded
+      newValue: newBook,
+      position: 0,
+      wasSet: true,
+    });
+    const outcome = relayNotification(notification, registry, 'r11');
+    expect(outcome && 'reason' in outcome).toBe(true);
+  });
 });
+
+/** A many-valued attribute `tags` and a many-valued reference `books`, both with host ids. */
+function buildListFixture() {
+  const { bookClass } = buildFixture();
+  const tagsAttr = new EAttributeImpl();
+  tagsAttr.setName('tags');
+  tagsAttr.setEType(EcorePackageImpl.eINSTANCE.getEString());
+  tagsAttr.setUpperBound(-1);
+  tagsAttr.setFeatureID(1);
+  const booksRef = new EReferenceImpl();
+  booksRef.setName('books');
+  booksRef.setEType(bookClass);
+  booksRef.setUpperBound(-1);
+  booksRef.setFeatureID(2);
+  const registry = new WebviewObjectRegistry();
+  registry.record(bookClass, 'host-class-1');
+  registry.record(tagsAttr, 'host-tags');
+  registry.record(booksRef, 'host-books');
+  return { bookClass, tagsAttr, booksRef, registry };
+}

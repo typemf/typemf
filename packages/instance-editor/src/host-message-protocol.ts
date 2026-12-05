@@ -33,20 +33,29 @@ export type WireValue = { ref: string } | { primitive: unknown };
 /**
  * Sent by the webview - one real, already-happened local edit (an EObject.onDidChange
  * Notification, relayed), asking the host to replay the equivalent operation on the real object.
- * Deliberately mirrors Notification's own shape closely, rather than inventing a different one -
- * only the four event types this project's own eNotify call sites actually ever fire (SET/UNSET/
- * ADD/REMOVE - never MOVE/RESOLVE/CREATE/ADD_MANY/REMOVE_MANY, at least not yet) are represented.
+ * Mirrors Notification's own shape: only the event types the webview's edits fire are represented.
+ *
+ * A change of a list entry (REMOVE, MOVE, and SET with a position) names the entry by its
+ * position and the value the webview found there; the host applies it at that position only if
+ * it finds the same value there, so a list that holds a value twice is changed at the right
+ * entry, and a webview out of step with the document is refused instead of changing another one.
  */
 export interface ApplyEditRequest {
   type: 'typemf/applyEdit';
   requestId: string;
   objectId: string;
   featureId: string;
-  eventType: 'SET' | 'UNSET' | 'ADD' | 'REMOVE';
-  /** Absent for UNSET and REMOVE (REMOVE identifies what to remove via oldValue, not newValue -
-   *  see relay-notification.ts's own reasoning for using the removed value over position). */
+  eventType: 'SET' | 'UNSET' | 'ADD' | 'REMOVE' | 'MOVE';
+  /** The new value (SET, ADD), the removed element (REMOVE) or the moved one (MOVE); absent for
+   *  UNSET. */
   value?: WireValue;
+  /** The list index: of the added, removed or replaced element, and the new index of a moved one.
+   *  Absent for a single-valued feature; a REMOVE without it removes the first equal element. */
   position?: number;
+  /** The element a SET in a list replaced. */
+  oldValue?: WireValue;
+  /** The index a MOVE took the element from. */
+  oldPosition?: number;
 }
 
 /** Sent by the host once an ApplyEditRequest has been genuinely applied to the real object. */

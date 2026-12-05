@@ -331,6 +331,66 @@ describe('references into files the editor has a reader for', () => {
     expect(remaining).toHaveLength(1);
     expect(document.proxies.targetOf(remaining[0]!).eGet(s.metamodels.featureName)).toBe('local_search');
   });
+
+  it('removes the reference at its position only if it resolves to the target the webview names', async () => {
+    const s = setup({ withUvlReader: true });
+    await writeMappingDocument(s, ['variability.uvl#constructive', 'variability.uvl#local_search']);
+    const { document, mapping } = await openDocument(s);
+    const snapshot = await snapshotOf(document, document.objectIds.idFor(mapping));
+    const [firstTargetId, secondTargetId] = snapshot.references.variability as string[];
+    const remove = (targetId: string, position: number) =>
+      handleApplyEditRequest(
+        {
+          type: 'typemf/applyEdit',
+          requestId: 'e1',
+          objectId: document.objectIds.idFor(mapping),
+          featureId: document.objectIds.idFor(s.metamodels.features),
+          eventType: 'REMOVE',
+          value: { ref: targetId },
+          position,
+        },
+        document
+      );
+    const features = mapping.eGet(s.metamodels.features) as EList<EObject>;
+
+    expect(remove(firstTargetId!, 1).type).toBe('typemf/applyEditError');
+    expect(features.size()).toBe(2);
+
+    expect(remove(secondTargetId!, 1).type).toBe('typemf/applyEditResult');
+    expect(features.size()).toBe(1);
+    expect(document.proxies.targetOf(features.get(0)).eGet(s.metamodels.featureName)).toBe('constructive');
+  });
+
+  it('replaces the reference at its position only if it resolves to the target the webview names', async () => {
+    const s = setup({ withUvlReader: true });
+    await writeMappingDocument(s, ['variability.uvl#constructive'], 'variability.uvl#local_search');
+    const { document, mapping } = await openDocument(s);
+    const snapshot = await snapshotOf(document, document.objectIds.idFor(mapping));
+    const [listedId] = snapshot.references.variability as string[];
+    const mainId = snapshot.references.main as string;
+    const replace = (oldId: string) =>
+      handleApplyEditRequest(
+        {
+          type: 'typemf/applyEdit',
+          requestId: 'e1',
+          objectId: document.objectIds.idFor(mapping),
+          featureId: document.objectIds.idFor(s.metamodels.features),
+          eventType: 'SET',
+          value: { ref: mainId },
+          oldValue: { ref: oldId },
+          position: 0,
+        },
+        document
+      );
+    const features = mapping.eGet(s.metamodels.features) as EList<EObject>;
+
+    expect(replace(mainId).type).toBe('typemf/applyEditError');
+    expect(features.get(0).eIsProxy()).toBe(true);
+
+    expect(replace(listedId!).type).toBe('typemf/applyEditResult');
+    expect(features.size()).toBe(1);
+    expect(document.proxies.targetOf(features.get(0)).eGet(s.metamodels.featureName)).toBe('local_search');
+  });
 });
 
 describe('references the editor cannot resolve', () => {

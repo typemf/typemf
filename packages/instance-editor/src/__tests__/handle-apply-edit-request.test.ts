@@ -1,17 +1,21 @@
 import {
   createInstanceOf,
+  EList,
   DynamicEFactoryImpl,
   EAttributeImpl,
   EcorePackageImpl,
   EClassImpl,
+  EDataType,
   EDataTypeImpl,
   EPackageImpl,
   EReferenceImpl,
 } from '@typemf/core';
+import { encodeAttributeValue } from '@typemf/json';
 import { describe, expect, it } from 'vitest';
 import { ApplyEditRequest } from '../host-message-protocol.js';
 import { handleApplyEditRequest } from '../handle-apply-edit-request.js';
 import { ObjectIdMap } from '../object-id-map.js';
+import { UndoableEdit } from '../undoable-edit.js';
 
 void EcorePackageImpl.eINSTANCE;
 
@@ -213,5 +217,170 @@ describe('handleApplyEditRequest', () => {
     };
     const response = handleApplyEditRequest(request, { objectIds });
     expect(response.type).toBe('typemf/applyEditError');
+  });
+});
+
+/**
+ * A `Library` whose non-unique `notes` of type `eType` (`EString` by default) holds `values`
+ * (`a, b, a` by default), with a builder for requests to change it.
+ */
+function buildNotesFixture<T = string>(
+  eType: EDataType = EcorePackageImpl.eINSTANCE.getEString(),
+  values: T[] = ['a', 'b', 'a'] as T[]
+) {
+  const libraryClass = new EClassImpl();
+  libraryClass.setName('Library');
+  const notesAttr = new EAttributeImpl();
+  notesAttr.setName('notes');
+  notesAttr.setEType(eType);
+  notesAttr.setUpperBound(-1);
+  notesAttr.setUnique(false);
+  notesAttr.setFeatureID(0);
+  libraryClass.getEStructuralFeatures().add(notesAttr);
+  const pkg = new EPackageImpl();
+  pkg.setName('notes');
+  pkg.setNsURI('https://example.com/notes');
+  pkg.getEClassifiers().add(libraryClass);
+  pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+
+  const library = createInstanceOf(libraryClass);
+  const notes = library.eGet(notesAttr) as EList<T>;
+  notes.addAll(values);
+  const objectIds = new ObjectIdMap();
+  const request = (fields: Partial<ApplyEditRequest>): ApplyEditRequest => ({
+    type: 'typemf/applyEdit',
+    requestId: 'r',
+    objectId: objectIds.idFor(library),
+    featureId: objectIds.idFor(notesAttr),
+    eventType: 'SET',
+    ...fields,
+  });
+  /** `value` as the webview sends it. */
+  const wire = (value: unknown) => ({ primitive: encodeAttributeValue(value, notesAttr) });
+  return { notes, objectIds, request, wire };
+}
+
+describe('handleApplyEditRequest: list entries by position', () => {
+  it('REMOVE with a position removes that entry, not the first equal one', () => {
+    const { notes, objectIds, request } = buildNotesFixture();
+
+    const response = handleApplyEditRequest(request({ eventType: 'REMOVE', value: { primitive: 'a' }, position: 2 }), {
+      objectIds,
+    });
+
+    expect(response.type).toBe('typemf/applyEditResult');
+    expect(notes.toArray()).toEqual(['a', 'b']);
+  });
+
+  it('REMOVE without a position removes the first equal entry', () => {
+    const { notes, objectIds, request } = buildNotesFixture();
+
+    handleApplyEditRequest(request({ eventType: 'REMOVE', value: { primitive: 'a' } }), { objectIds });
+
+    expect(notes.toArray()).toEqual(['b', 'a']);
+  });
+
+  it('SET with a position replaces that entry of the list', () => {
+    const { notes, objectIds, request } = buildNotesFixture();
+    let edit: UndoableEdit | undefined;
+
+    const response = handleApplyEditRequest(
+      request({ eventType: 'SET', value: { primitive: 'c' }, oldValue: { primitive: 'a' }, position: 2 }),
+      { objectIds },
+      (e) => (edit = e)
+    );
+
+    expect(response.type).toBe('typemf/applyEditResult');
+    expect(notes.toArray()).toEqual(['a', 'b', 'c']);
+    edit!.undo();
+    expect(notes.toArray()).toEqual(['a', 'b', 'a']);
+    edit!.redo();
+    expect(notes.toArray()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('MOVE moves the entry from its former position', () => {
+    const { notes, objectIds, request } = buildNotesFixture();
+
+    const response = handleApplyEditRequest(
+      request({ eventType: 'MOVE', value: { primitive: 'b' }, position: 0, oldPosition: 1 }),
+      { objectIds }
+    );
+
+    expect(response.type).toBe('typemf/applyEditResult');
+    expect(notes.toArray()).toEqual(['b', 'a', 'a']);
+  });
+
+  const mismatches: Array<[string, Partial<ApplyEditRequest>]> = [
+    ['REMOVE of another value', { eventType: 'REMOVE', value: { primitive: 'b' }, position: 2 }],
+    ['REMOVE past the end', { eventType: 'REMOVE', value: { primitive: 'a' }, position: 3 }],
+    [
+      'SET over another value',
+      { eventType: 'SET', value: { primitive: 'c' }, oldValue: { primitive: 'b' }, position: 0 },
+    ],
+    ['SET without the replaced value', { eventType: 'SET', value: { primitive: 'c' }, position: 0 }],
+    ['MOVE of another value', { eventType: 'MOVE', value: { primitive: 'a' }, position: 0, oldPosition: 1 }],
+    ['MOVE without a former position', { eventType: 'MOVE', value: { primitive: 'a' }, position: 1 }],
+  ];
+  for (const [name, fields] of mismatches) {
+    it(`refuses a ${name} and leaves the list unchanged`, () => {
+      const { notes, objectIds, request } = buildNotesFixture();
+      let recorded = false;
+
+      const response = handleApplyEditRequest(request(fields), { objectIds }, () => (recorded = true));
+
+      expect(response.type).toBe('typemf/applyEditError');
+      expect(notes.toArray()).toEqual(['a', 'b', 'a']);
+      expect(recorded).toBe(false);
+    });
+  }
+});
+
+describe('handleApplyEditRequest: list entries of values that are objects', () => {
+  const ecore = EcorePackageImpl.eINSTANCE;
+  const day = (d: number) => new Date(Date.UTC(2026, 0, d));
+
+  it('REMOVE with a position removes an EDate entry the webview sent as text', () => {
+    const { notes, objectIds, request, wire } = buildNotesFixture(ecore.getEDate(), [day(1), day(2), day(1)]);
+
+    const response = handleApplyEditRequest(request({ eventType: 'REMOVE', value: wire(day(1)), position: 2 }), {
+      objectIds,
+    });
+
+    expect(response.type).toBe('typemf/applyEditResult');
+    expect(notes.toArray().map((d) => d.getTime())).toEqual([day(1).getTime(), day(2).getTime()]);
+  });
+
+  it('SET with a position replaces an EDate entry the webview sent as text', () => {
+    const { notes, objectIds, request, wire } = buildNotesFixture(ecore.getEDate(), [day(1), day(2), day(1)]);
+
+    const response = handleApplyEditRequest(
+      request({ eventType: 'SET', value: wire(day(3)), oldValue: wire(day(1)), position: 2 }),
+      { objectIds }
+    );
+
+    expect(response.type).toBe('typemf/applyEditResult');
+    expect(notes.toArray().map((d) => d.getTime())).toEqual([day(1), day(2), day(3)].map((d) => d.getTime()));
+  });
+
+  it('names the expected and the found value of a refused ELong edit', () => {
+    const { notes, objectIds, request, wire } = buildNotesFixture(ecore.getELong(), [5n]);
+
+    const response = handleApplyEditRequest(request({ eventType: 'REMOVE', value: wire(7n), position: 0 }), {
+      objectIds,
+    });
+
+    expect(response.type).toBe('typemf/applyEditError');
+    expect((response as { message: string }).message).toMatch(/expected "7" there, the document holds "5"/);
+    expect(notes.toArray()).toEqual([5n]);
+  });
+
+  it('names the found EDate of a refused edit', () => {
+    const { objectIds, request, wire } = buildNotesFixture(ecore.getEDate(), [day(1)]);
+
+    const response = handleApplyEditRequest(request({ eventType: 'REMOVE', value: wire(day(2)), position: 0 }), {
+      objectIds,
+    });
+
+    expect((response as { message: string }).message).toContain(String(wire(day(1)).primitive));
   });
 });
