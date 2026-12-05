@@ -62,6 +62,10 @@ model or the generator templates and run:
 ecore-workspace/run-generator.sh
 ```
 
+CI runs `ecore-workspace/check-metamodel.sh`, which fails when the committed metamodel does not
+match `Ecore.ecore` and the generator. A pull request that changes `Ecore.ecore` or the generator's
+templates or code must also commit the regenerated metamodel.
+
 ### Repository layout
 
 ```
