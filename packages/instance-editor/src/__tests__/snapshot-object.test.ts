@@ -1,6 +1,7 @@
 import {
   createInstanceOf,
   DynamicEFactoryImpl,
+  EAnnotationImpl,
   EAttributeImpl,
   EcorePackageImpl,
   EClassImpl,
@@ -95,6 +96,21 @@ describe('snapshotObject', () => {
 
     expect(snapshot.references.books).toEqual([ids.idFor(book)]);
     expect(JSON.stringify(snapshot)).not.toContain('DynamicEObjectImpl');
+  });
+
+  it('leaves out the reference to the container', () => {
+    const pkg = new EPackageImpl();
+    const annotation = new EAnnotationImpl();
+    annotation.setSource('https://example.org/notes');
+    pkg.getEAnnotations().add(annotation);
+
+    const ids = new ObjectIdMap();
+    const snapshot = snapshotObject(annotation, ids);
+
+    expect(annotation.eContainer()).toBe(pkg);
+    expect(Object.keys(snapshot.references)).not.toContain('eModelElement');
+    expect(snapshot.attributes.source).toBe('https://example.org/notes');
+    expect(snapshotObject(pkg, ids).references.eAnnotations).toEqual([ids.idFor(annotation)]);
   });
 
   it('encodes a single-valued reference as an id, or undefined when unset', () => {

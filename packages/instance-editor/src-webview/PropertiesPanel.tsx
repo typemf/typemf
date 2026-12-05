@@ -1,6 +1,7 @@
 import { EObject, EStructuralFeature } from '@typemf/core';
 import React from 'react';
 import { displayLabel } from '../src/display-label.js';
+import { shownFeatures } from '../src/shown-features.js';
 import { FeatureEditor } from './FeatureEditor.js';
 import { useObjectVersion } from './hooks.js';
 import { WebviewEnvironment } from './webview-environment.js';
@@ -32,18 +33,11 @@ export function PropertiesPanel({
     );
   }
 
-  // Sorted by name for easier scanning - getEAllStructuralFeatures() itself returns them in
-  // declaration order (own features first, then each supertype's own), which is meaningful for
-  // code generation but not especially helpful for finding a specific feature by eye in a panel
-  // that can easily hold a few dozen of them. Derived features are filtered out entirely unless
-  // the "Show derived features" setting is on (off by default) - a derived feature is read-only
-  // in every case anyway (see FeatureEditor's own handling), so hiding it by default is mostly
-  // about cutting down on clutter, not about preventing any particular action.
+  // Sorted by name, without references to the container and, unless the setting is on, without
+  // derived features (see shownFeatures).
   // An object from another file, or of Ecore itself: shown, but never changed (see readOnlyReason).
   const readOnlyReason = environment.objectRegistry.readOnlyReasonFor(obj);
-  const features = [...obj.eClass().getEAllStructuralFeatures()]
-    .filter((f) => showDerivedFeatures || !f.isDerived())
-    .sort((a, b) => (a.getName() ?? '').localeCompare(b.getName() ?? ''));
+  const features = shownFeatures(obj.eClass(), showDerivedFeatures);
 
   return (
     <div className="properties-panel">
