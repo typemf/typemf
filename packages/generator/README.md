@@ -63,9 +63,11 @@ what the CLI does. `listTemplateSets` lists them.
 
 ## Other packages
 
-A `.ecore` file can use classifiers of another `.ecore` file (`href="other.ecore#//Shape"`). The
-generator loads that file too, but doesn't generate it; generate it with its own config. The
-option `package-imports` says where its generated code is, by nsURI:
+A `.ecore` file can use classifiers of another `.ecore` file
+(`eType="ecore:EClass other.ecore#//Shape"`, as Eclipse and TypeMF write it, or the older
+`<eType href="other.ecore#//Shape"/>`). The generator loads that file too, but doesn't generate it;
+generate it with its own config. The option `package-imports` says where its generated code is, by
+nsURI:
 
 ```json
 "options": {

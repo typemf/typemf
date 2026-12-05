@@ -45,8 +45,19 @@ An empty or whitespace-only file loads as a document without roots.
 As in EMF:
 
 - Contained objects are nested elements.
-- References within the same document are attributes; references to other documents are child
-  elements with an `href`.
+- In an `.xmi` (or any other non-`.ecore`) file, references within the same document are
+  attributes (`author="//@writers.0"`; an ID with `:` or `#` gets a `#` in front, so that it is
+  not read as a type or a URI), and references to other documents are child elements with an
+  `href`. A reference list that holds objects of the document and of other documents writes every
+  entry as an `href` child, the local ones as `href="#//@writers.0"`, as it writes a proxy into the
+  document itself.
+- In an `.ecore` file, every reference is an attribute (EMF's encoded attribute style): local ones
+  as `#fragment`, others by their URI, after the class of the target where the reference's type is
+  abstract (`eSuperTypes="#//A b.ecore#//B"`, `eType="ecore:EClass b.ecore#//B"`).
+- Both forms load in every file. A token that names an unknown type is left out with an error,
+  and the rest of the document loads.
+- Loading replaces an `href` into the document itself in a two-way reference with its target.
+- `href=""` loads as a reference to the document itself.
 - Objects are addressed by their ID attribute if their class has one, otherwise by position
   (`//@books.2`).
 - `xsi:type` is written only when an object's class differs from the declared type of its feature.
