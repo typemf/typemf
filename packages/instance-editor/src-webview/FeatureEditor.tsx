@@ -11,6 +11,7 @@ import {
   isEReference,
 } from '@typemf/core';
 import React, { useState } from 'react';
+import { canAddListValue, canReplaceListValue } from '../src/list-value-checks.js';
 import { displayLabel } from '../src/display-label.js';
 import { linkTargetType } from '../src/link-target-type.js';
 import { resolveHostObject, uriForId } from '../src/snapshot-serializer.js';
@@ -232,27 +233,65 @@ function AttributeEditor({ obj, feature }: AttributeEditorProps): React.JSX.Elem
 function ManyValuedAttributeEditor({ obj, feature }: AttributeEditorProps): React.JSX.Element {
   const list = obj.eGet(feature) as EList<unknown>;
   const items = [...list];
-  const eType = feature.getEType();
+  const defaultValue = defaultValueFor(dataTypeName(feature.getEType()));
+  const canAdd = canAddListValue(list, feature, defaultValue);
 
   return (
     <div className="feature-list">
       {items.map((item, index) => (
-        <div className="feature-list-row" key={index}>
-          <ValueEditor
-            eType={eType}
-            value={item}
-            onChange={(v) => {
-              list.removeAt(index);
-              list.addAt(index, v);
-            }}
-          />
-          <button className="feature-list-remove" onClick={() => list.remove(item)} aria-label="Remove">
-            {'✕'}
-          </button>
-        </div>
+        <ListValueRow key={index} list={list} feature={feature} index={index} item={item} />
       ))}
-      <button className="feature-list-add" onClick={() => list.add(defaultValueFor(dataTypeName(eType)))}>
+      <button
+        className="feature-list-add"
+        disabled={!canAdd}
+        title={canAdd ? undefined : 'The list already holds the default value, and each value may occur only once.'}
+        onClick={() => list.add(defaultValue)}
+      >
         + Add
+      </button>
+    </div>
+  );
+}
+
+/**
+ * One entry of a many-valued attribute. A value the list may not take - one that another entry of
+ * a unique attribute already holds - stays a draft of this row: it is shown marked and not stored,
+ * so typing can go on through it, and it is dropped when the row loses focus.
+ */
+function ListValueRow({
+  list,
+  feature,
+  index,
+  item,
+}: {
+  list: EList<unknown>;
+  feature: EStructuralFeature;
+  index: number;
+  item: unknown;
+}): React.JSX.Element {
+  const [draft, setDraft] = useState<{ value: unknown } | undefined>(undefined);
+
+  return (
+    <div
+      className={draft ? 'feature-list-row feature-list-row-duplicate' : 'feature-list-row'}
+      title={draft ? 'Another entry already holds this value; it is not saved.' : undefined}
+      onBlur={() => setDraft(undefined)}
+    >
+      <ValueEditor
+        eType={feature.getEType()}
+        value={draft ? draft.value : item}
+        onChange={(v) => {
+          if (!canReplaceListValue(list, feature, index, v)) {
+            setDraft({ value: v });
+            return;
+          }
+          setDraft(undefined);
+          list.removeAt(index);
+          list.addAt(index, v);
+        }}
+      />
+      <button className="feature-list-remove" onClick={() => list.remove(item)} aria-label="Remove">
+        {'✕'}
       </button>
     </div>
   );

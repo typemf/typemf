@@ -59,6 +59,29 @@ function buildFixture() {
   return { bookClass, libraryClass, titleAttr, booksRef, featuredRef, library, books };
 }
 
+describe('applyAsUndoableEdit with duplicates', () => {
+  it('restores a list that holds a duplicate, as it was', () => {
+    const { libraryClass, titleAttr } = buildFixture();
+    const tagsAttr = new EAttributeImpl();
+    tagsAttr.setName('tags');
+    tagsAttr.setEType(titleAttr.getEType());
+    tagsAttr.setUpperBound(-1);
+    tagsAttr.setFeatureID(2);
+    libraryClass.getEStructuralFeatures().add(tagsAttr);
+    const library = createInstanceOf(libraryClass);
+    const tags = library.eGet(tagsAttr) as EList<string>;
+    tags.add('a');
+    tags.addUnique('a');
+
+    const edit = applyAsUndoableEdit(library, tagsAttr, 'Add b', () => tags.add('b'));
+
+    edit.undo();
+    expect(tags.toArray()).toEqual(['a', 'a']);
+    edit.redo();
+    expect(tags.toArray()).toEqual(['a', 'a', 'b']);
+  });
+});
+
 describe('applyAsUndoableEdit', () => {
   it('undoes and redoes a single-valued SET, restoring "unset" rather than a default', () => {
     const { bookClass, titleAttr } = buildFixture();

@@ -9,6 +9,8 @@ import {
   EEnumImpl,
   EEnumLiteralImpl,
   EcoreFactoryImpl,
+  EList,
+  EObject,
   EPackageImpl,
   EReferenceImpl,
   ResourceSetImpl,
@@ -143,6 +145,48 @@ describe('SnapshotSerializer', () => {
     const [firstBook] = [...books];
 
     expect(firstBook!.eIsProxy()).toBe(true); // never fetched - still a proxy, exactly as designed
+  });
+
+  it('rebuilds duplicates the host keeps in a unique attribute and a reference list', async () => {
+    const { bookClass, libraryClass, titleAttr, booksRef } = buildFixture();
+    const tagsAttr = new EAttributeImpl();
+    tagsAttr.setName('tags');
+    tagsAttr.setEType(titleAttr.getEType());
+    tagsAttr.setUpperBound(-1);
+    tagsAttr.setFeatureID(1);
+    libraryClass.getEStructuralFeatures().add(tagsAttr);
+    const relatedRef = new EReferenceImpl();
+    relatedRef.setName('related');
+    relatedRef.setEType(libraryClass);
+    relatedRef.setUpperBound(-1);
+    relatedRef.setFeatureID(2);
+    libraryClass.getEStructuralFeatures().add(relatedRef);
+    const library = createInstanceOf(libraryClass);
+    const tags = library.eGet(tagsAttr) as EList<string>;
+    tags.add('a');
+    tags.addUnique('a');
+    // The library itself is already reconstructed when its references are, so both entries
+    // resolve to the same object rather than to two proxies.
+    const related = library.eGet(relatedRef) as EList<EObject>;
+    related.add(library);
+    related.addUnique(library);
+
+    const hostIds = new ObjectIdMap();
+    const converter = new FakeHostUriConverter();
+    for (const obj of [library, libraryClass, booksRef, tagsAttr, relatedRef, bookClass, titleAttr]) {
+      converter.set(hostIds.idFor(obj), encodeSnapshot(snapshotObject(obj, hostIds)));
+    }
+    const webviewResourceSet = new ResourceSetImpl();
+    registerHostProtocol(webviewResourceSet.getResourceFactoryRegistry(), new WebviewObjectRegistry());
+    webviewResourceSet.getUriConverterRegistry().register(converter);
+
+    const resource = await webviewResourceSet.getResource(uriForId(hostIds.idFor(library)), true);
+    const reconstructed = resource!.getContents().get(0);
+    const feature = (name: string) => reconstructed.eClass().getEStructuralFeature(name)!;
+
+    expect((reconstructed.eGet(feature('tags')) as EList<string>).toArray()).toEqual(['a', 'a']);
+    const reconstructedRelated = (reconstructed.eGet(feature('related')) as EList<EObject>).toArray();
+    expect(reconstructedRelated.map((r) => r === reconstructed)).toEqual([true, true]);
   });
 
   it('resolves a metamodel whose class contains features of its own type', async () => {

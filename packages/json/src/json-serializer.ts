@@ -4,6 +4,7 @@ import {
   createFromString,
   createInstanceOf,
   EClass,
+  EList,
   EObject,
   EPackageRegistry,
   EReference,
@@ -278,8 +279,9 @@ function constructObject(json: Record<string, unknown>, roots: EObject[], ctx: D
     if (!isReferenceFeature(feature)) {
       try {
         if (feature.isMany()) {
-          const list = obj.eGet(feature) as { add(v: unknown): void };
-          for (const v of raw as unknown[]) list.add(decodeAttributeValue(v, feature));
+          // addUnique: a duplicate in a unique attribute is kept, as EMF loads it.
+          const list = obj.eGet(feature) as { addUnique(v: unknown): void };
+          for (const v of raw as unknown[]) list.addUnique(decodeAttributeValue(v, feature));
         } else {
           obj.eSet(feature, decodeAttributeValue(raw, feature));
         }
@@ -321,10 +323,11 @@ function wireReference(
   ctx: DeserializeContext
 ): void {
   if (feature.isMany()) {
-    const list = obj.eGet(feature) as { add(v: EObject): void };
+    const list = obj.eGet(feature) as EList<EObject>;
+    let placed = 0;
     for (const refJson of raw as RefJson[]) {
       const resolved = resolveRef(refJson, feature, roots, ctx);
-      if (resolved) list.add(resolved);
+      if (resolved && addLoadedReference(list, feature, resolved, placed)) placed++;
     }
   } else {
     const resolved = resolveRef(raw as RefJson, feature, roots, ctx);
@@ -380,4 +383,26 @@ export function decodeAttributeValue(value: unknown, feature: EStructuralFeature
   if (!eType || !isEDataType(eType)) return value;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return value;
   return createFromString(eType, String(value));
+}
+
+/**
+ * Adds a reference read from the document to `list` as the next of the `placed` values already
+ * read for it, and returns whether it was placed. Without an opposite (or with a transient one) a
+ * value written twice is kept twice (`addUnique`), as EMF's loader does. With an opposite, the
+ * other end, written in the document too, may have added the value already, at the end of the
+ * list; it is moved to its place, so the list keeps the document's order, as in EMF. A duplicate
+ * there is dropped: TypeMF keeps each element of such a list once, where EMF keeps it (see
+ * `agents/known-issues.md`).
+ */
+function addLoadedReference(list: EList<EObject>, feature: EReference, value: EObject, placed: number): boolean {
+  const opposite = feature.getEOpposite();
+  if (!opposite || opposite.isTransient()) {
+    list.addUnique(value);
+    return true;
+  }
+  const index = list.indexOf(value);
+  if (index === -1) list.addAt(placed, value);
+  else if (index < placed) return false;
+  else if (index > placed) list.move(index, placed);
+  return true;
 }

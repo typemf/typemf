@@ -84,6 +84,13 @@ its target's current location. `resolveAll` returns the proxies it could not rep
 - `EMap` is not supported.
 - Proxies in containment references are not replaced: EMF would make the holder their container
   while they stay in their own document.
+- No cross-resource containment: a root added to a containment list leaves its resource, and an
+  object added to `getContents()` leaves its container. EMF keeps both when the containment
+  resolves proxies (the default).
+- `EList`: reference lists are always unique, as in EMF's generated code (EMF's dynamic objects
+  honour `unique="false"`). Elements compare with `Object.is`, so two `Date` objects with the
+  same time are different elements. `move(fromIndex, toIndex)` takes its arguments in the
+  opposite order to EMF's `move(newPosition, oldPosition)`.
 
 ## License
 

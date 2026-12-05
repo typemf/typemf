@@ -260,6 +260,15 @@ body {
   align-self: flex-start;
 }
 
+.feature-list-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.feature-list-row-duplicate .feature-input {
+  border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+}
+
 .feature-add-child {
   display: flex;
   align-items: center;

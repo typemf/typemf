@@ -5,10 +5,12 @@ import {
   EClass,
   EClassImpl,
   EcorePackageImpl,
+  EList,
   EObject,
   getProxyURI,
   EPackage,
   EPackageImpl,
+  EReferenceImpl,
   EStructuralFeature,
   ResourceSetImpl,
   URI,
@@ -410,6 +412,207 @@ describe('XmiSerializer', () => {
     const reloaded = await freshSet.getResource(uri, true);
     const reloadedBook = reloaded!.getContents().get(0);
     expect([...(reloadedBook.eGet(tagsAttr) as Iterable<string>)]).toEqual(['sci-fi', 'classic']);
+  });
+
+  describe('duplicates in a unique list, as Eclipse writes them', () => {
+    // Library gets tags : EString[*] (unique) and favourites : Book[*] (non-containment).
+    function libraryWithLists() {
+      const model = buildSampleMetamodel();
+      const tagsAttr = new EAttributeImpl();
+      tagsAttr.setName('tags');
+      tagsAttr.setEType(model.titleAttr.getEType());
+      tagsAttr.setUpperBound(-1);
+      tagsAttr.setEContainingClass(model.libraryClass);
+      model.libraryClass.getEStructuralFeatures().add(tagsAttr);
+      const favouritesRef = new EReferenceImpl();
+      favouritesRef.setName('favourites');
+      favouritesRef.setEType(model.bookClass);
+      favouritesRef.setUpperBound(-1);
+      favouritesRef.setEContainingClass(model.libraryClass);
+      model.libraryClass.getEStructuralFeatures().add(favouritesRef);
+      return { ...model, tagsAttr, favouritesRef };
+    }
+
+    async function load(xml: string) {
+      const model = libraryWithLists();
+      const converter = new InMemoryUriConverter();
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(model.libraryPackage);
+      const uri = URI.parse('mem:duplicates.xmi');
+      await converter.writeBinary(uri, new TextEncoder().encode(xml));
+      const resource = (await rs.getResource(uri, true))!;
+      const library = resource.getContents().get(0);
+      return { ...model, converter, rs, uri, resource, library };
+    }
+
+    const header = `<?xml version="1.0" encoding="UTF-8"?>
+<lib:Library xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:lib="https://typemf.dev/samples/library"`;
+
+    it('keeps a value written twice in a unique attribute and saves it back', async () => {
+      const { converter, uri, resource, library, tagsAttr } = await load(`${header}>
+  <tags>a</tags>
+  <tags>a</tags>
+  <tags>b</tags>
+</lib:Library>`);
+
+      expect((library.eGet(tagsAttr) as EList<string>).toArray()).toEqual(['a', 'a', 'b']);
+      expect(resource.getWarnings()).toEqual([]);
+
+      await resource.save();
+      const raw = new TextDecoder().decode(await converter.readBinary(uri));
+      expect(raw.match(/<tags>a<\/tags>/g)).toHaveLength(2);
+    });
+
+    it('keeps a reference written twice and saves it back', async () => {
+      const { converter, uri, resource, library, favouritesRef, booksRef } = await load(`${header}
+    favourites="//@books.0 //@books.0">
+  <books title="Dune"/>
+</lib:Library>`);
+
+      const book = (library.eGet(booksRef) as EList<EObject>).get(0);
+      const favourites = (library.eGet(favouritesRef) as EList<EObject>).toArray();
+      expect(favourites.map((f) => f === book)).toEqual([true, true]);
+
+      await resource.save();
+      const raw = new TextDecoder().decode(await converter.readBinary(uri));
+      expect(raw).toMatch(/favourites="(\S+) \1"/);
+    });
+
+    it('loads a many-to-many link written at both ends once on each end, as EMF does', async () => {
+      const model = libraryWithLists();
+      const readersRef = new EReferenceImpl();
+      readersRef.setName('readers');
+      readersRef.setEType(model.libraryClass);
+      readersRef.setUpperBound(-1);
+      readersRef.setEContainingClass(model.bookClass);
+      model.bookClass.getEStructuralFeatures().add(readersRef);
+      readersRef.setEOpposite(model.favouritesRef);
+      model.favouritesRef.setEOpposite(readersRef);
+      const converter = new InMemoryUriConverter();
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(model.libraryPackage);
+      const uri = URI.parse('mem:both-ends.xmi');
+      await converter.writeBinary(
+        uri,
+        new TextEncoder().encode(`${header} favourites="//@books.0">
+  <books title="Dune" readers="/"/>
+</lib:Library>`)
+      );
+
+      const library = (await rs.getResource(uri, true))!.getContents().get(0);
+      const book = (library.eGet(model.booksRef) as EList<EObject>).get(0);
+
+      expect((library.eGet(model.favouritesRef) as EList<EObject>).size()).toBe(1);
+      expect((book.eGet(readersRef) as EList<EObject>).size()).toBe(1);
+    });
+
+    it('resolves an href that is only a fragment into the same document', async () => {
+      const { rs, library, favouritesRef, booksRef } = await load(`${header}>
+  <books title="Dune"/>
+  <favourites href="#//@books.0"/>
+</lib:Library>`);
+
+      const proxy = (library.eGet(favouritesRef) as EList<EObject>).get(0);
+      expect(getProxyURI(proxy)?.toString()).toBe('mem:duplicates.xmi#//@books.0');
+      const favourites = (await rs.resolveFeature(library, favouritesRef)) as EList<EObject>;
+      expect(favourites.get(0) === (library.eGet(booksRef) as EList<EObject>).get(0)).toBe(true);
+    });
+  });
+
+  describe('two-way reference lists keep the order of the document', () => {
+    /**
+     *   Library: books : Book[*] (containment), writers : Writer[*] (containment)
+     *   Book:    authors : Writer[*] <-> Writer.writes : Book[*]
+     *            mainAuthor : Writer <-> Writer.main : Book[*]
+     */
+    function writersModel() {
+      const pkg = new EPackageImpl();
+      pkg.setName('lib');
+      pkg.setNsURI('http://example.org/lib');
+      pkg.setNsPrefix('lib');
+      const cls = (name: string) => {
+        const c = new EClassImpl();
+        c.setName(name);
+        pkg.getEClassifiers().add(c);
+        c.setEPackage(pkg);
+        return c;
+      };
+      const [library, book, writer] = [cls('Library'), cls('Book'), cls('Writer')];
+      const ref = (owner: EClassImpl, name: string, type: EClassImpl, many: boolean, containment = false) => {
+        const r = new EReferenceImpl();
+        r.setName(name);
+        r.setEType(type);
+        r.setUpperBound(many ? -1 : 1);
+        r.setContainment(containment);
+        r.setEContainingClass(owner);
+        owner.getEStructuralFeatures().add(r);
+        return r;
+      };
+      const link = (a: EReferenceImpl, b: EReferenceImpl) => {
+        a.setEOpposite(b);
+        b.setEOpposite(a);
+      };
+      const books = ref(library, 'books', book, true, true);
+      ref(library, 'writers', writer, true, true);
+      const title = new EAttributeImpl();
+      title.setName('title');
+      title.setEType(EcorePackageImpl.eINSTANCE.getEString());
+      title.setEContainingClass(book);
+      book.getEStructuralFeatures().add(title);
+      const authors = ref(book, 'authors', writer, true);
+      const mainAuthor = ref(book, 'mainAuthor', writer, false);
+      const writes = ref(writer, 'writes', book, true);
+      const main = ref(writer, 'main', book, true);
+      link(authors, writes);
+      link(mainAuthor, main);
+      pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+      return { pkg, books, title, writes, main };
+    }
+
+    async function loadAndSave(body: string) {
+      const model = writersModel();
+      const converter = new InMemoryUriConverter();
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(model.pkg);
+      const uri = URI.parse('mem:writers.xmi');
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<lib:Library xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:lib="http://example.org/lib">
+${body}
+</lib:Library>`;
+      await converter.writeBinary(uri, new TextEncoder().encode(xml));
+      const resource = (await rs.getResource(uri, true))!;
+      const library = resource.getContents().get(0);
+      const writer = (library.eGet(library.eClass().getEStructuralFeature('writers')!) as EList<EObject>).get(0);
+      const titlesOf = (feature: EReferenceImpl) =>
+        (writer.eGet(feature) as EList<EObject>).map((b) => b.eGet(model.title));
+      const loaded = { writes: titlesOf(model.writes), main: titlesOf(model.main) };
+      await resource.save();
+      const saved = new TextDecoder().decode(await converter.readBinary(uri));
+      return { loaded, saved };
+    }
+
+    // Eclipse writes both ends; here the books come before their writer in the document.
+    it('a many-to-many list read after its other end', async () => {
+      const { loaded, saved } = await loadAndSave(`  <books title="b0" authors="//@writers.0"/>
+  <books title="b1" authors="//@writers.0"/>
+  <writers writes="//@books.1 //@books.0"/>`);
+      expect(loaded.writes).toEqual(['b1', 'b0']);
+      expect(saved).toMatch(/writes="#?\/\/@books\.1 #?\/\/@books\.0"/);
+    });
+
+    it('a one-to-many list read after its other end, with a duplicate dropped', async () => {
+      const { loaded } = await loadAndSave(`  <books title="b0" mainAuthor="//@writers.0"/>
+  <books title="b1" mainAuthor="//@writers.0"/>
+  <writers main="//@books.1 //@books.0 //@books.1"/>`);
+      expect(loaded.main).toEqual(['b1', 'b0']);
+    });
+
+    it('a list read before its other end', async () => {
+      const { loaded } = await loadAndSave(`  <writers writes="//@books.1 //@books.0"/>
+  <books title="b0" authors="//@writers.0"/>
+  <books title="b1" authors="//@writers.0"/>`);
+      expect(loaded.writes).toEqual(['b1', 'b0']);
+    });
   });
 
   it('rejects saving more than one root', async () => {

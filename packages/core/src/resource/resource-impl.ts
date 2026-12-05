@@ -15,25 +15,45 @@ import { UriConverter } from './uri-converter.js';
  * semantics: adding an object makes this resource its sole owner - if it was contained elsewhere,
  * it is detached from that container first; if it was itself a root of a different resource, it
  * is removed from that resource's own contents first. Adding an object already a root of *this*
- * resource is a no-op, so a root can never appear twice.
+ * resource does nothing (add) or throws (addAt, set at another index), so a root can never appear
+ * twice; addUnique behaves as add.
  */
 class ResourceContentsList extends BasicEList<EObject> {
   constructor(private readonly owningResource: Resource) {
     super();
   }
 
-  override add(item: EObject): void {
-    if (this.contains(item)) return;
+  override add(item: EObject): boolean {
+    if (this.contains(item)) return false;
     this.detachFromCurrentOwner(item);
     super.add(item);
     associateRoot(item, this.owningResource);
+    return true;
+  }
+
+  override addUnique(item: EObject): void {
+    this.add(item);
   }
 
   override addAt(index: number, item: EObject): void {
-    if (this.contains(item)) return;
+    if (index < 0 || index > this.size() || !Number.isInteger(index)) {
+      throw new RangeError(`EList index ${index} out of bounds (size ${this.size()})`);
+    }
+    if (this.contains(item)) throw new Error("The 'no duplicates' constraint is violated");
     this.detachFromCurrentOwner(item);
     super.addAt(index, item);
     associateRoot(item, this.owningResource);
+  }
+
+  override set(index: number, item: EObject): EObject {
+    const old = this.get(index);
+    if (item === old) return super.set(index, item);
+    if (this.contains(item)) throw new Error("The 'no duplicates' constraint is violated");
+    this.detachFromCurrentOwner(item);
+    super.set(index, item);
+    dissociateRoot(old);
+    associateRoot(item, this.owningResource);
+    return old;
   }
 
   private detachFromCurrentOwner(item: EObject): void {
@@ -48,8 +68,10 @@ class ResourceContentsList extends BasicEList<EObject> {
     }
   }
 
-  override addAll(items: Iterable<EObject>): void {
-    for (const item of items) this.add(item);
+  override addAll(items: Iterable<EObject>): boolean {
+    let changed = false;
+    for (const item of items) changed = this.add(item) || changed;
+    return changed;
   }
 
   override remove(item: EObject): boolean {

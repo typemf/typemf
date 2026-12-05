@@ -14,6 +14,8 @@ describe('UnmodifiableEList', () => {
     expect(() => list.removeAt(0)).toThrow(/cannot be modified/);
     expect(() => list.clear()).toThrow(/cannot be modified/);
     expect(() => list.move(0, 1)).toThrow(/cannot be modified/);
+    expect(() => list.set(0, 'c')).toThrow(/cannot be modified/);
+    expect(() => list.addUnique('c')).toThrow(/cannot be modified/);
     expect(list.toArray()).toEqual(['a', 'b']);
   });
 });

@@ -7,7 +7,8 @@ import { EObjectImpl } from './EObjectImpl.js';
 /**
  * An array-backed {@link EList}. Constructed with an owner and a feature, it is that feature's
  * value: adding and removing elements updates containers and opposite references (see
- * `EObjectImpl.eDidAdd`/`eDidRemove`) and notifies the owner's listeners.
+ * `EObjectImpl.eDidAdd`/`eDidRemove`) and notifies the owner's listeners. It is unique when its
+ * feature is a reference or a unique attribute; a list without a feature takes duplicates.
  */
 export class BasicEList<T> implements EList<T> {
   private readonly items: T[] = [];
@@ -31,31 +32,47 @@ export class BasicEList<T> implements EList<T> {
   }
 
   get(index: number): T {
-    const item = this.items[index];
-    if (item === undefined && (index < 0 || index >= this.items.length)) {
-      throw new RangeError(`EList index ${index} out of bounds (size ${this.items.length})`);
-    }
-    return item as T;
+    this.checkIndex(index, this.items.length);
+    return this.items[index] as T;
   }
 
-  add(item: T): void {
-    if (this.rejectsDuplicate(item)) return;
-    this.items.push(item);
-    this.onAdded(item, this.items.length - 1);
+  add(item: T): boolean {
+    if (this.isUnique() && this.contains(item)) return false;
+    this.append(item);
+    return true;
   }
 
   addAt(index: number, item: T): void {
-    if (this.rejectsDuplicate(item)) return;
+    this.checkIndex(index, this.items.length + 1);
+    if (this.isUnique() && this.contains(item)) throw duplicateError();
     this.items.splice(index, 0, item);
     this.onAdded(item, index);
   }
 
-  addAll(items: Iterable<T>): void {
-    for (const item of items) this.add(item);
+  addAll(items: Iterable<T>): boolean {
+    let changed = false;
+    for (const item of items) changed = this.add(item) || changed;
+    return changed;
+  }
+
+  addUnique(item: T): void {
+    this.append(item);
+  }
+
+  set(index: number, item: T): T {
+    this.checkIndex(index, this.items.length);
+    if (this.isUnique()) {
+      const currentIndex = this.indexOf(item);
+      if (currentIndex !== -1 && currentIndex !== index) throw duplicateError();
+    }
+    const old = this.items[index] as T;
+    this.items[index] = item;
+    this.onSet(old, item, index);
+    return old;
   }
 
   remove(item: T): boolean {
-    const index = this.items.indexOf(item);
+    const index = this.indexOf(item);
     if (index === -1) return false;
     this.items.splice(index, 1);
     this.onRemoved(item, index);
@@ -63,9 +80,10 @@ export class BasicEList<T> implements EList<T> {
   }
 
   removeAt(index: number): T {
-    const [item] = this.items.splice(index, 1);
-    if (item !== undefined) this.onRemoved(item, index);
-    return item as T;
+    this.checkIndex(index, this.items.length);
+    const [item] = this.items.splice(index, 1) as [T];
+    this.onRemoved(item, index);
+    return item;
   }
 
   clear(): void {
@@ -76,7 +94,8 @@ export class BasicEList<T> implements EList<T> {
   }
 
   move(fromIndex: number, toIndex: number): T {
-    const item = this.get(fromIndex); // throws RangeError for an out-of-bounds fromIndex
+    const item = this.get(fromIndex);
+    this.checkIndex(toIndex, this.items.length);
     this.items.splice(fromIndex, 1);
     this.items.splice(toIndex, 0, item);
     this.onMoved(item, fromIndex, toIndex);
@@ -84,11 +103,12 @@ export class BasicEList<T> implements EList<T> {
   }
 
   contains(item: T): boolean {
-    return this.items.includes(item);
+    return this.indexOf(item) !== -1;
   }
 
+  /** Compares with `Object.is`, as Java's `equals` does for numbers: `NaN` finds `NaN`, `0` not `-0`. */
   indexOf(item: T): number {
-    return this.items.indexOf(item);
+    return this.items.findIndex((candidate) => Object.is(candidate, item));
   }
 
   toArray(): T[] {
@@ -123,9 +143,12 @@ export class BasicEList<T> implements EList<T> {
     return this.items[Symbol.iterator]();
   }
 
-  /** @internal Adds without containment, opposite or notification side effects. */
+  /**
+   * @internal Adds without containment, opposite or notification side effects. A reference list
+   * takes an element only once, as the opposite bookkeeping that calls this expects.
+   */
   basicAdd(item: T): void {
-    if (this.rejectsDuplicate(item)) return;
+    if (this.feature && isReference(this.feature) && this.contains(item)) return;
     this.items.push(item);
   }
 
@@ -144,15 +167,32 @@ export class BasicEList<T> implements EList<T> {
 
   /** @internal Removes without containment, opposite or notification side effects. */
   basicRemove(item: T): boolean {
-    const index = this.items.indexOf(item);
+    const index = this.indexOf(item);
     if (index === -1) return false;
     this.items.splice(index, 1);
     return true;
   }
 
-  /** Reference lists are unique, as in EMF: adding an element already present does nothing. */
-  private rejectsDuplicate(item: T): boolean {
-    return !!this.feature && isReference(this.feature) && this.items.includes(item);
+  /**
+   * Whether the list takes an element only once: a reference list always (as EMF's generated
+   * code, whatever the reference's `unique` says), an attribute list when the attribute is unique,
+   * a list without a feature never.
+   */
+  private isUnique(): boolean {
+    if (!this.feature) return false;
+    return isReference(this.feature) || this.feature.isUnique();
+  }
+
+  private append(item: T): void {
+    this.items.push(item);
+    this.onAdded(item, this.items.length - 1);
+  }
+
+  /** @throws RangeError unless `index` is an integer in `0..size - 1`. */
+  private checkIndex(index: number, size: number): void {
+    if (!Number.isInteger(index) || index < 0 || index >= size) {
+      throw new RangeError(`EList index ${index} out of bounds (size ${this.items.length})`);
+    }
   }
 
   private onAdded(item: T, position: number): void {
@@ -187,11 +227,34 @@ export class BasicEList<T> implements EList<T> {
     }
   }
 
+  /** Hands containment and opposites over from `old` to `item`, then notifies a `SET`. */
+  private onSet(old: T, item: T, position: number): void {
+    if (!this.owner) return;
+    if (item !== old) {
+      this.owner.eDidRemove(this.feature, old);
+      this.owner.eDidAdd(this.feature, item);
+    }
+    if (this.feature) {
+      this.owner.eNotify({
+        eventType: 'SET',
+        notifier: this.owner,
+        feature: this.feature,
+        oldValue: old,
+        newValue: item,
+        position,
+        wasSet: true,
+      });
+    }
+  }
+
   /**
    * Notifies a `MOVE`; the element stays in the list, so containers and opposites are unchanged.
+   * The order changed, though, so values computed from it are stale.
    */
   private onMoved(item: T, fromIndex: number, toIndex: number): void {
-    if (!this.owner || !this.feature) return;
+    if (!this.owner) return;
+    this.owner.eDidMove();
+    if (!this.feature) return;
     this.owner.eNotify({
       eventType: 'MOVE',
       notifier: this.owner,
@@ -206,6 +269,11 @@ export class BasicEList<T> implements EList<T> {
 
 function isReference(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+/** The error EMF throws for a duplicate inserted into a unique list at an index. */
+function duplicateError(): Error {
+  return new Error("The 'no duplicates' constraint is violated");
 }
 
 // Re-exported so callers can type-annotate against the interface without a
