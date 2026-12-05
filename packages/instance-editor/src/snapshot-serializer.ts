@@ -249,8 +249,9 @@ export class SnapshotSerializer implements EObjectSerializer {
       if (!feature) continue; // a feature the host sent that this webview's eClass doesn't recognize - ignore rather than fail the whole object
       await trySet(() => {
         if (feature.isMany()) {
-          const list = obj.eGet(feature) as { add(v: unknown): void };
-          for (const item of rawValue as unknown[]) list.add(decodeAttributeValue(item, feature));
+          // addUnique: the host's list may hold a duplicate (as loaded from a file).
+          const list = obj.eGet(feature) as EList<unknown>;
+          for (const item of rawValue as unknown[]) list.addUnique(decodeAttributeValue(item, feature));
         } else {
           obj.eSet(feature, decodeAttributeValue(rawValue, feature));
         }
@@ -291,10 +292,16 @@ export class SnapshotSerializer implements EObjectSerializer {
       const declaredType = feature.getEType() as EClass;
       await trySet(async () => {
         if (feature.isMany()) {
-          const list = obj.eGet(feature) as { add(v: unknown): void };
+          const list = obj.eGet(feature) as EList<EObject>;
+          const seen = new Set<string>();
           for (const id of refValue as string[]) {
             const target = await resolveReference(id, declaredType);
-            list.add(target);
+            // An id the snapshot repeats is a duplicate the host keeps, so it is added again. A first
+            // occurrence uses add(): reconstructing the target may already have added it through
+            // the opposite reference.
+            if (seen.has(id)) list.addUnique(target);
+            else list.add(target);
+            seen.add(id);
             replaceOppositeProxy(obj, objectUri, feature, target);
           }
         } else {

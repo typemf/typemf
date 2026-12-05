@@ -73,10 +73,12 @@ export class URI {
 
   /**
    * This URI made absolute against `base` if it is relative, unchanged otherwise. Keeps this URI's
-   * fragment and ignores `base`'s.
+   * fragment and ignores `base`'s. A reference with an empty path (`#fragment`) points into the
+   * base document itself (RFC 3986, section 5.2.2).
    */
   resolve(base: URI): URI {
     if (!this.isRelative()) return this;
+    if (this.path === '') return new URI(base.scheme, base.hasAuthority, base.path, this.fragment);
     const baseDir = base.path.slice(0, base.path.lastIndexOf('/') + 1);
     const merged = this.path.startsWith('/') ? this.path : baseDir + this.path;
     return new URI(base.scheme, base.hasAuthority, normalizePath(merged), this.fragment);

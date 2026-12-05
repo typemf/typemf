@@ -18,7 +18,8 @@ function restoreState(obj: EObject, feature: EStructuralFeature, state: FeatureS
   if (state.many) {
     const list = obj.eGet(feature) as EList<unknown>;
     list.clear();
-    list.addAll(state.items);
+    // addUnique: restores a duplicate the list held (as loaded from a file) as well.
+    for (const item of state.items) list.addUnique(item);
   } else if (state.isSet) {
     obj.eSet(feature, state.value);
   } else {

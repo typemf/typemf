@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInstanceOf } from '../../metamodel/impl/metamodel-helpers.js';
+import { EList } from '../../metamodel/types/EList.js';
 import { EObject } from '../../metamodel/types/EObject.js';
 import { buildSampleMetamodel } from '../../metamodel/__tests__/sample-metamodel.js';
 import { ResourceImpl } from '../resource-impl.js';
@@ -141,4 +142,106 @@ describe('ResourceImpl.getContents() content ownership', () => {
 
     expect(resource.getContents().toArray()).toEqual([book]);
   });
+
+  it('removeAt() past the end throws a RangeError', () => {
+    const { bookClass } = buildSampleMetamodel();
+    const { converter, serializer } = noopResourceDeps();
+    const resource = new ResourceImpl(URI.parse('mem:range.bin'), serializer, converter);
+    const book = createInstanceOf(bookClass);
+    resource.getContents().add(book);
+
+    expect(() => resource.getContents().removeAt(5)).toThrow(RangeError);
+    expect(resource.getContents().size()).toBe(1);
+    expect(book.eResource() === resource).toBe(true);
+  });
+
+  it('add() reports whether the root was added; addUnique() adds a root only once', () => {
+    const { bookClass } = buildSampleMetamodel();
+    const { converter, serializer } = noopResourceDeps();
+    const resource = new ResourceImpl(URI.parse('mem:unique.bin'), serializer, converter);
+    const book = createInstanceOf(bookClass);
+
+    expect(resource.getContents().add(book)).toBe(true);
+    expect(resource.getContents().add(book)).toBe(false);
+    resource.getContents().addUnique(book);
+
+    expect(resource.getContents().size()).toBe(1);
+  });
+
+  it('addAt() of a root already there throws', () => {
+    const { bookClass } = buildSampleMetamodel();
+    const { converter, serializer } = noopResourceDeps();
+    const resource = new ResourceImpl(URI.parse('mem:dup-at.bin'), serializer, converter);
+    const book = createInstanceOf(bookClass);
+    resource.getContents().add(book);
+
+    expect(() => resource.getContents().addAt(0, book)).toThrow("The 'no duplicates' constraint is violated");
+    expect(resource.getContents().size()).toBe(1);
+  });
+
+  it('set() replaces a root: the old one leaves the resource, the new one leaves its old owner', () => {
+    const { libraryClass, bookClass } = buildSampleMetamodel();
+    const { converter, serializer } = noopResourceDeps();
+    const resource = new ResourceImpl(URI.parse('mem:set.bin'), serializer, converter);
+    const other = new ResourceImpl(URI.parse('mem:other.bin'), serializer, converter);
+    const [oldRoot, fromOther, contained] = [
+      createInstanceOf(bookClass),
+      createInstanceOf(bookClass),
+      createInstanceOf(bookClass),
+    ];
+    const library = createInstanceOf(libraryClass);
+    const books = library.eGet(libraryClass.getEStructuralFeature('books')!) as EList<EObject>;
+    books.add(contained);
+    resource.getContents().add(oldRoot);
+    other.getContents().add(fromOther);
+
+    expect(resource.getContents().set(0, fromOther) === oldRoot).toBe(true);
+    expect(oldRoot.eResource() === undefined).toBe(true);
+    expect(fromOther.eResource() === resource).toBe(true);
+    expect(other.getContents().size()).toBe(0);
+
+    resource.getContents().set(0, contained);
+    expect(fromOther.eResource() === undefined).toBe(true);
+    expect(contained.eContainer() === undefined).toBe(true);
+    expect(contained.eResource() === resource).toBe(true);
+    expect(books.size()).toBe(0);
+    expect(resource.getContents().get(0) === contained).toBe(true);
+  });
+
+  it('set() rejects a root that is at another index', () => {
+    const { bookClass } = buildSampleMetamodel();
+    const { converter, serializer } = noopResourceDeps();
+    const resource = new ResourceImpl(URI.parse('mem:set-dup.bin'), serializer, converter);
+    const [a, b] = [createInstanceOf(bookClass), createInstanceOf(bookClass)];
+    resource.getContents().addAll([a, b]);
+
+    expect(() => resource.getContents().set(1, a)).toThrow("The 'no duplicates' constraint is violated");
+    expect(resource.getContents().get(1) === b).toBe(true);
+  });
+
+  it.each(['add', 'set'] as const)(
+    'a root of another resource that %s puts into a containment list leaves that resource',
+    (operation) => {
+      const { libraryClass, bookClass } = buildSampleMetamodel();
+      const { converter, serializer } = noopResourceDeps();
+      const r1 = new ResourceImpl(URI.parse('mem:r1.bin'), serializer, converter);
+      const r2 = new ResourceImpl(URI.parse('mem:r2.bin'), serializer, converter);
+      const library = createInstanceOf(libraryClass);
+      const book = createInstanceOf(bookClass);
+      r1.getContents().add(library);
+      r2.getContents().add(book);
+      const books = library.eGet(libraryClass.getEStructuralFeature('books')!) as EList<EObject>;
+
+      if (operation === 'add') {
+        books.add(book);
+      } else {
+        books.add(createInstanceOf(bookClass));
+        books.set(0, book);
+      }
+
+      expect(r2.getContents().size()).toBe(0);
+      expect(book.eContainer() === library).toBe(true);
+      expect(book.eResource() === r1).toBe(true);
+    }
+  );
 });

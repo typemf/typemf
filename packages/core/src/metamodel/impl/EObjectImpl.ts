@@ -187,6 +187,15 @@ export abstract class EObjectImpl implements EObject {
   }
 
   /**
+   * @internal An element of one of this object's lists moved to another index. Advances the model
+   * generation, so that cached computed values (such as `EClass.getEAllStructuralFeatures()`) see
+   * the new order.
+   */
+  eDidMove(): void {
+    EObjectImpl.modelGeneration++;
+  }
+
+  /**
    * @internal `target` has replaced the resolved `proxy` in `feature` (at `position` in a list);
    * the store has already happened. Advances the model generation, so that cached computed values
    * see the target, and notifies `RESOLVE`. Opposite references are left as they are, as in EMF;
@@ -259,7 +268,8 @@ export abstract class EObjectImpl implements EObject {
 
   /**
    * Makes `feature` of `container` the only owner of this object, first removing it from its
-   * previous container, so an object is never in two containment features at once.
+   * previous container or, for a root, from its resource's contents, so an object is never owned
+   * twice. As EMF without cross-resource containment (`resolveProxies=false`).
    */
   private eBasicMoveInto(container: EObjectImpl, feature: EReference): void {
     const oldContainer = this._eContainer;
@@ -270,6 +280,7 @@ export abstract class EObjectImpl implements EObject {
       const oldOpposite = oldFeature.getEOpposite();
       if (oldOpposite) this.eBasicRemoveValue(oldOpposite, oldContainer);
     }
+    this._eDirectResource?.getContents().remove(this);
     this.eBasicSetContainer(container, feature);
   }
 

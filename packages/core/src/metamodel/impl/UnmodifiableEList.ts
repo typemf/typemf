@@ -13,9 +13,9 @@ export class UnmodifiableEList<T> extends BasicEList<T> {
   }
 
   /** @throws Error always. */
-  override add(item: T): void {
+  override add(item: T): boolean {
     this.rejectChange();
-    super.add(item);
+    return super.add(item);
   }
 
   /** @throws Error always. */
@@ -25,9 +25,21 @@ export class UnmodifiableEList<T> extends BasicEList<T> {
   }
 
   /** @throws Error always. */
-  override addAll(items: Iterable<T>): void {
+  override addAll(items: Iterable<T>): boolean {
     this.rejectChange();
-    super.addAll(items);
+    return super.addAll(items);
+  }
+
+  /** @throws Error always. */
+  override addUnique(item: T): void {
+    this.rejectChange();
+    super.addUnique(item);
+  }
+
+  /** @throws Error always. */
+  override set(index: number, item: T): T {
+    this.rejectChange();
+    return super.set(index, item);
   }
 
   /** @throws Error always. */

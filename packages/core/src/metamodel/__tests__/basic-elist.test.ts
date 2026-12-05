@@ -1,6 +1,115 @@
 import { describe, expect, it } from 'vitest';
-import { BasicEList, createInstanceOf, Notification } from '../../index.js';
+import {
+  BasicEList,
+  createInstanceOf,
+  DynamicEFactoryImpl,
+  EAttributeImpl,
+  EClassImpl,
+  EcorePackageImpl,
+  EDataType,
+  EList,
+  EObject,
+  EPackageImpl,
+  EReferenceImpl,
+  EStructuralFeature,
+  Notification,
+} from '../../index.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
+
+/**
+ * Names each element of `actual` by its index in `known` (-1 for an unknown one), so that a
+ * failing assertion prints numbers instead of whole object graphs.
+ */
+function ids(known: unknown[], actual: Iterable<unknown>): number[] {
+  return [...actual].map((item) => known.indexOf(item));
+}
+
+/** A notification as plain data; objects are named by their index in `known`. */
+function describeNotification(known: unknown[], n: Notification): unknown[] {
+  const name = (value: unknown) => (typeof value === 'object' && value !== null ? `#${known.indexOf(value)}` : value);
+  return [n.eventType, n.feature?.getName(), name(n.oldValue), name(n.newValue), n.position];
+}
+
+/**
+ *   EClass Library
+ *     EAttribute tags       : EString[*] (unique)
+ *     EAttribute notes      : EString[*], unique = false
+ *     EAttribute values     : EDouble[*] (unique)
+ *     EReference books      : Book[*], containment
+ *     EReference favourites : Book[*], unique = false
+ *   EClass Book
+ *     EReference author     : Writer, opposite Writer.works
+ *   EClass Writer
+ *     EReference works      : Book[*], opposite Book.author
+ */
+function buildListModel() {
+  const ecore = EcorePackageImpl.eINSTANCE;
+  const libraryClass = new EClassImpl();
+  libraryClass.setName('Library');
+  const bookClass = new EClassImpl();
+  bookClass.setName('Book');
+  const writerClass = new EClassImpl();
+  writerClass.setName('Writer');
+
+  const nextId = new Map<EClassImpl, number>();
+  const own = <F extends EAttributeImpl | EReferenceImpl>(owner: EClassImpl, feature: F, name: string): F => {
+    feature.setName(name);
+    const id = nextId.get(owner) ?? 0;
+    nextId.set(owner, id + 1);
+    feature.setFeatureID(id);
+    feature.setEContainingClass(owner);
+    owner.getEStructuralFeatures().add(feature);
+    return feature;
+  };
+  const attr = (name: string, type: EDataType, unique = true) => {
+    const a = new EAttributeImpl();
+    a.setEType(type);
+    a.setUpperBound(-1);
+    a.setUnique(unique);
+    return own(libraryClass, a, name);
+  };
+  const ref = (owner: EClassImpl, name: string, type: EClassImpl, upper: number, containment = false) => {
+    const r = new EReferenceImpl();
+    r.setEType(type);
+    r.setUpperBound(upper);
+    r.setContainment(containment);
+    return own(owner, r, name);
+  };
+
+  const tags = attr('tags', ecore.getEString());
+  const notes = attr('notes', ecore.getEString(), false);
+  const values = attr('values', ecore.getEDouble());
+  const books = ref(libraryClass, 'books', bookClass, -1, true);
+  const favourites = ref(libraryClass, 'favourites', bookClass, -1);
+  favourites.setUnique(false);
+  const author = ref(bookClass, 'author', writerClass, 1);
+  const works = ref(writerClass, 'works', bookClass, -1);
+  author.setEOpposite(works);
+  works.setEOpposite(author);
+
+  const pkg = new EPackageImpl();
+  pkg.setName('lists');
+  for (const c of [libraryClass, bookClass, writerClass]) {
+    pkg.getEClassifiers().add(c);
+    c.setEPackage(pkg);
+  }
+  pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+
+  const listOf = <T>(obj: EObject, feature: EStructuralFeature) => obj.eGet(feature) as EList<T>;
+  const recordOn = (obj: EObject) => {
+    const notifications: Notification[] = [];
+    obj.onDidChange((n) => notifications.push(n));
+    return notifications;
+  };
+  return {
+    features: { tags, notes, values, books, favourites, author, works },
+    newLibrary: () => createInstanceOf(libraryClass),
+    newBook: () => createInstanceOf(bookClass),
+    newWriter: () => createInstanceOf(writerClass),
+    listOf,
+    recordOn,
+  };
+}
 
 describe('BasicEList', () => {
   it('supports basic add/get/size/contains/indexOf', () => {
@@ -96,5 +205,253 @@ describe('BasicEList', () => {
       expect(notification!.newValue).toBe(book1); // the moved element
       expect(notification!.position).toBe(2); // new position
     });
+  });
+});
+
+describe('EList index checks', () => {
+  function libraryWithThreeBooks() {
+    const model = buildListModel();
+    const library = model.newLibrary();
+    const books = model.listOf<EObject>(library, model.features.books);
+    for (let i = 0; i < 3; i++) books.add(model.newBook());
+    const known: unknown[] = [library, ...books.toArray()];
+    const notifications = model.recordOn(library);
+    return { ...model, library, books, known, notifications };
+  }
+
+  it.each([-1, 4, 1.5])('addAt(%s) on three elements throws a RangeError and changes nothing', (index) => {
+    const { books, known, notifications, newBook } = libraryWithThreeBooks();
+    const book = newBook();
+    expect(() => books.addAt(index, book)).toThrow(RangeError);
+    expect(ids(known, books)).toEqual([1, 2, 3]);
+    expect(book.eContainer() === undefined).toBe(true);
+    expect(notifications.map((n) => n.eventType)).toEqual([]);
+  });
+
+  it('addAt(size) appends', () => {
+    const { books, known, notifications, newBook } = libraryWithThreeBooks();
+    const book = newBook();
+    known.push(book);
+    books.addAt(3, book);
+    expect(ids(known, books)).toEqual([1, 2, 3, 4]);
+    expect(notifications.map((n) => describeNotification(known, n))).toEqual([['ADD', 'books', undefined, '#4', 3]]);
+  });
+
+  it.each([-1, 3, 10])('removeAt(%s) on three elements throws a RangeError and changes nothing', (index) => {
+    const { books, known, notifications } = libraryWithThreeBooks();
+    expect(() => books.removeAt(index)).toThrow(RangeError);
+    expect(ids(known, books)).toEqual([1, 2, 3]);
+    expect(notifications.map((n) => n.eventType)).toEqual([]);
+  });
+
+  it.each([
+    [0, 3],
+    [0, -1],
+    [0, 10],
+    [3, 0],
+  ])('move(%s, %s) on three elements throws a RangeError and changes nothing', (from, to) => {
+    const { books, known, notifications } = libraryWithThreeBooks();
+    expect(() => books.move(from, to)).toThrow(RangeError);
+    expect(ids(known, books)).toEqual([1, 2, 3]);
+    expect(notifications.map((n) => n.eventType)).toEqual([]);
+  });
+
+  it.each([-1, 3])('set(%s) on three elements throws a RangeError and changes nothing', (index) => {
+    const { books, known, notifications, newBook } = libraryWithThreeBooks();
+    expect(() => books.set(index, newBook())).toThrow(RangeError);
+    expect(ids(known, books)).toEqual([1, 2, 3]);
+    expect(notifications.map((n) => n.eventType)).toEqual([]);
+  });
+});
+
+describe('EList uniqueness', () => {
+  it('a unique attribute skips a duplicate in add() and addAll() and reports it', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const tags = listOf<string>(newLibrary(), features.tags);
+    expect(tags.add('a')).toBe(true);
+    expect(tags.add('a')).toBe(false);
+    expect(tags.addAll(['a', 'b', 'a'])).toBe(true);
+    expect(tags.addAll(['b'])).toBe(false);
+    expect(tags.toArray()).toEqual(['a', 'b']);
+  });
+
+  it('a unique attribute rejects a duplicate in addAt()', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const tags = listOf<string>(newLibrary(), features.tags);
+    tags.add('a');
+    expect(() => tags.addAt(0, 'a')).toThrow("The 'no duplicates' constraint is violated");
+    expect(tags.toArray()).toEqual(['a']);
+  });
+
+  it('eSet() of a unique attribute drops duplicates', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const library = newLibrary();
+    library.eSet(features.tags, ['d', 'd', 'e']);
+    expect(listOf<string>(library, features.tags).toArray()).toEqual(['d', 'e']);
+  });
+
+  it('finds NaN in contains(), indexOf() and the duplicate check alike', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const values = listOf<number>(newLibrary(), features.values);
+    values.add(1);
+    values.add(NaN);
+    expect(values.contains(NaN)).toBe(true);
+    expect(values.indexOf(NaN)).toBe(1);
+    expect(values.add(NaN)).toBe(false);
+    expect(values.remove(NaN)).toBe(true);
+    expect(values.toArray()).toEqual([1]);
+  });
+
+  it('tells 0 from -0, as EMF compares doubles with equals', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const values = listOf<number>(newLibrary(), features.values);
+    expect(values.add(0)).toBe(true);
+    expect(values.add(-0)).toBe(true);
+    expect(values.add(0)).toBe(false);
+    expect(values.indexOf(-0)).toBe(1);
+  });
+
+  it('an attribute with unique = false accepts duplicates', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const notes = listOf<string>(newLibrary(), features.notes);
+    expect(notes.add('a')).toBe(true);
+    expect(notes.add('a')).toBe(true);
+    notes.addAt(0, 'a');
+    notes.set(1, 'a');
+    expect(notes.toArray()).toEqual(['a', 'a', 'a']);
+  });
+
+  it('a reference list stays unique even with unique = false', () => {
+    const { newLibrary, newBook, listOf, features } = buildListModel();
+    const favourites = listOf<EObject>(newLibrary(), features.favourites);
+    const book = newBook();
+    expect(favourites.add(book)).toBe(true);
+    expect(favourites.add(book)).toBe(false);
+    expect(() => favourites.addAt(0, book)).toThrow("The 'no duplicates' constraint is violated");
+    expect(ids([book], favourites)).toEqual([0]);
+  });
+
+  it('addUnique() appends a duplicate with the side effects of add()', () => {
+    const { newLibrary, newBook, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const tags = listOf<string>(library, features.tags);
+    const favourites = listOf<EObject>(library, features.favourites);
+    const book = newBook();
+    const known = [library, book];
+    tags.add('a');
+    favourites.add(book);
+    const notifications = recordOn(library);
+
+    tags.addUnique('a');
+    favourites.addUnique(book);
+
+    expect(tags.toArray()).toEqual(['a', 'a']);
+    expect(ids(known, favourites)).toEqual([1, 1]);
+    expect(notifications.map((n) => describeNotification(known, n))).toEqual([
+      ['ADD', 'tags', undefined, 'a', 1],
+      ['ADD', 'favourites', undefined, '#1', 1],
+    ]);
+  });
+
+  it('addUnique() into a containment list takes ownership as add() does', () => {
+    const { newLibrary, newBook, listOf, features } = buildListModel();
+    const oldLibrary = newLibrary();
+    const library = newLibrary();
+    const book = newBook();
+    listOf<EObject>(oldLibrary, features.books).add(book);
+
+    listOf<EObject>(library, features.books).addUnique(book);
+
+    expect(book.eContainer() === library).toBe(true);
+    expect(listOf<EObject>(oldLibrary, features.books).size()).toBe(0);
+  });
+});
+
+describe('EList.set()', () => {
+  it('replaces an attribute value, returns the old one and notifies SET with the position', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const tags = listOf<string>(library, features.tags);
+    tags.addAll(['a', 'b', 'c']);
+    const notifications = recordOn(library);
+
+    expect(tags.set(1, 'x')).toBe('b');
+
+    expect(tags.toArray()).toEqual(['a', 'x', 'c']);
+    expect(notifications.map((n) => n.notifier === library)).toEqual([true]);
+    expect(notifications.map((n) => describeNotification([], n))).toEqual([['SET', 'tags', 'b', 'x', 1]]);
+  });
+
+  it('rejects a value of a unique list that is at another index', () => {
+    const { newLibrary, listOf, features } = buildListModel();
+    const tags = listOf<string>(newLibrary(), features.tags);
+    tags.addAll(['a', 'b']);
+    expect(() => tags.set(1, 'a')).toThrow("The 'no duplicates' constraint is violated");
+    expect(tags.toArray()).toEqual(['a', 'b']);
+  });
+
+  it('setting the same value at its own index notifies a touch SET', () => {
+    const { newLibrary, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const tags = listOf<string>(library, features.tags);
+    tags.addAll(['a', 'b']);
+    const notifications = recordOn(library);
+
+    expect(tags.set(1, 'b')).toBe('b');
+
+    expect(tags.toArray()).toEqual(['a', 'b']);
+    expect(notifications.map((n) => describeNotification([], n))).toEqual([['SET', 'tags', 'b', 'b', 1]]);
+  });
+
+  it('hands over containment: the old element is released, the new one leaves its old container', () => {
+    const { newLibrary, newBook, listOf, recordOn, features } = buildListModel();
+    const library = newLibrary();
+    const otherLibrary = newLibrary();
+    const [b1, b2, b3] = [newBook(), newBook(), newBook()];
+    const known = [library, otherLibrary, b1, b2, b3];
+    listOf<EObject>(library, features.books).addAll([b1, b2]);
+    listOf<EObject>(otherLibrary, features.books).add(b3);
+    const notifications = recordOn(library);
+    const otherNotifications = recordOn(otherLibrary);
+
+    expect(listOf<EObject>(library, features.books).set(0, b3) === b1).toBe(true);
+
+    expect(ids(known, listOf<EObject>(library, features.books))).toEqual([4, 3]);
+    expect(b1.eContainer() === undefined).toBe(true);
+    expect(b3.eContainer() === library).toBe(true);
+    expect(listOf<EObject>(otherLibrary, features.books).size()).toBe(0);
+    expect(otherNotifications.map((n) => describeNotification(known, n))).toEqual([
+      ['REMOVE', 'books', '#4', undefined, 0],
+    ]);
+    expect(notifications.map((n) => describeNotification(known, n))).toEqual([['SET', 'books', '#2', '#4', 0]]);
+  });
+
+  it('moves the opposite from the old element to the new one', () => {
+    const { newBook, newWriter, listOf, features } = buildListModel();
+    const writer = newWriter();
+    const otherWriter = newWriter();
+    const [b1, b2] = [newBook(), newBook()];
+    const known = [writer, otherWriter, b1, b2];
+    listOf<EObject>(writer, features.works).add(b1);
+    listOf<EObject>(otherWriter, features.works).add(b2);
+
+    listOf<EObject>(writer, features.works).set(0, b2);
+
+    expect(ids(known, [b1.eGet(features.author), b2.eGet(features.author)])).toEqual([-1, 0]);
+    expect(listOf<EObject>(otherWriter, features.works).size()).toBe(0);
+    expect(ids(known, listOf<EObject>(writer, features.works))).toEqual([3]);
+  });
+});
+
+describe('EList.move() and computed features', () => {
+  it('moving eStructuralFeatures updates getEAllStructuralFeatures() and the feature IDs', () => {
+    const { bookClass, titleAttr, pageCountAttr } = buildSampleMetamodel();
+    const names = () => bookClass.getEAllStructuralFeatures().map((f) => f.getName());
+    expect(names()).toEqual(['title', 'pageCount']);
+
+    bookClass.getEStructuralFeatures().move(0, 1);
+
+    expect(names()).toEqual(['pageCount', 'title']);
+    expect([bookClass.getFeatureID(pageCountAttr), bookClass.getFeatureID(titleAttr)]).toEqual([0, 1]);
   });
 });

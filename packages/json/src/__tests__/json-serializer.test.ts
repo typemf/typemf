@@ -4,6 +4,7 @@ import {
   EAttributeImpl,
   EClassImpl,
   EcorePackageImpl,
+  EList,
   EObject,
   getProxyURI,
   EPackageImpl,
@@ -298,6 +299,151 @@ describe('JsonSerializer', () => {
     const reloadedRelated = [...(reloadedLibrary.eGet(relatedRef) as Iterable<EObject>)];
     const reloadedBooks = [...(reloadedLibrary.eGet(booksRef) as Iterable<EObject>)];
     expect(reloadedRelated).toEqual(reloadedBooks);
+  });
+
+  it('keeps duplicates in a unique attribute and a reference list, as EMF does', async () => {
+    const { libraryPackage, libraryClass, bookClass, booksRef, titleAttr } = buildSampleMetamodel();
+    const { EReferenceImpl } = await import('@typemf/core');
+    const tagsAttr = new EAttributeImpl();
+    tagsAttr.setName('tags');
+    tagsAttr.setEType(titleAttr.getEType());
+    tagsAttr.setUpperBound(-1);
+    tagsAttr.setEContainingClass(libraryClass);
+    libraryClass.getEStructuralFeatures().add(tagsAttr);
+    const favouritesRef = new EReferenceImpl();
+    favouritesRef.setName('favourites');
+    favouritesRef.setEType(bookClass);
+    favouritesRef.setUpperBound(-1);
+    favouritesRef.setEContainingClass(libraryClass);
+    libraryClass.getEStructuralFeatures().add(favouritesRef);
+
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(libraryPackage);
+    const uri = URI.parse('mem:duplicates.json');
+    const resource = rs.createResource(uri);
+    const library = createInstanceOf(libraryClass);
+    const book = createInstanceOf(bookClass);
+    book.eSet(titleAttr, 'Dune');
+    (library.eGet(booksRef) as EList<EObject>).add(book);
+    const tags = library.eGet(tagsAttr) as EList<string>;
+    tags.add('a');
+    tags.addUnique('a');
+    const favourites = library.eGet(favouritesRef) as EList<EObject>;
+    favourites.add(book);
+    favourites.addUnique(book);
+    resource.getContents().add(library);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(raw.$roots[0].tags).toEqual(['a', 'a']);
+    expect(raw.$roots[0].favourites).toHaveLength(2);
+
+    const freshSet = newResourceSet(converter);
+    freshSet.getPackageRegistry().register(libraryPackage);
+    const reloaded = (await freshSet.getResource(uri, true))!;
+    const reloadedLibrary = reloaded.getContents().get(0);
+    const reloadedBook = (reloadedLibrary.eGet(booksRef) as EList<EObject>).get(0);
+    expect((reloadedLibrary.eGet(tagsAttr) as EList<string>).toArray()).toEqual(['a', 'a']);
+    const reloadedFavourites = (reloadedLibrary.eGet(favouritesRef) as EList<EObject>).toArray();
+    expect(reloadedFavourites.map((f) => f === reloadedBook)).toEqual([true, true]);
+  });
+
+  it('loads a many-to-many link written at both ends once on each end', async () => {
+    const { libraryPackage, libraryClass, bookClass, booksRef } = buildSampleMetamodel();
+    const { EReferenceImpl } = await import('@typemf/core');
+    const favouritesRef = new EReferenceImpl();
+    favouritesRef.setName('favourites');
+    favouritesRef.setEType(bookClass);
+    favouritesRef.setUpperBound(-1);
+    favouritesRef.setEContainingClass(libraryClass);
+    libraryClass.getEStructuralFeatures().add(favouritesRef);
+    const readersRef = new EReferenceImpl();
+    readersRef.setName('readers');
+    readersRef.setEType(libraryClass);
+    readersRef.setUpperBound(-1);
+    readersRef.setEContainingClass(bookClass);
+    bookClass.getEStructuralFeatures().add(readersRef);
+    favouritesRef.setEOpposite(readersRef);
+    readersRef.setEOpposite(favouritesRef);
+
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(libraryPackage);
+    const uri = URI.parse('mem:both-ends.json');
+    const resource = rs.createResource(uri);
+    const library = createInstanceOf(libraryClass);
+    const book = createInstanceOf(bookClass);
+    (library.eGet(booksRef) as EList<EObject>).add(book);
+    (library.eGet(favouritesRef) as EList<EObject>).add(book);
+    resource.getContents().add(library);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(raw.$roots[0].favourites).toHaveLength(1);
+    expect(raw.$roots[0].books[0].readers).toHaveLength(1);
+
+    const freshSet = newResourceSet(converter);
+    freshSet.getPackageRegistry().register(libraryPackage);
+    const reloadedLibrary = (await freshSet.getResource(uri, true))!.getContents().get(0);
+    const reloadedBook = (reloadedLibrary.eGet(booksRef) as EList<EObject>).get(0);
+    expect((reloadedLibrary.eGet(favouritesRef) as EList<EObject>).size()).toBe(1);
+    expect((reloadedBook.eGet(readersRef) as EList<EObject>).size()).toBe(1);
+  });
+
+  it('keeps the order of a two-way reference list written after its other end', async () => {
+    const pkg = new EPackageImpl();
+    pkg.setName('lib');
+    pkg.setNsURI('http://example.org/lib');
+    pkg.setNsPrefix('lib');
+    const cls = (name: string) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      pkg.getEClassifiers().add(c);
+      c.setEPackage(pkg);
+      return c;
+    };
+    const [libraryClass, bookClass, writerClass] = [cls('Library'), cls('Book'), cls('Writer')];
+    const { EReferenceImpl } = await import('@typemf/core');
+    const ref = (owner: EClassImpl, name: string, type: EClassImpl, containment = false) => {
+      const r = new EReferenceImpl();
+      r.setName(name);
+      r.setEType(type);
+      r.setUpperBound(-1);
+      r.setContainment(containment);
+      r.setEContainingClass(owner);
+      owner.getEStructuralFeatures().add(r);
+      return r;
+    };
+    // Books come before writers in the document, so each book's authors are read first.
+    const booksRef = ref(libraryClass, 'books', bookClass, true);
+    const writersRef = ref(libraryClass, 'writers', writerClass, true);
+    const authorsRef = ref(bookClass, 'authors', writerClass);
+    const writesRef = ref(writerClass, 'writes', bookClass);
+    authorsRef.setEOpposite(writesRef);
+    writesRef.setEOpposite(authorsRef);
+    pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:writers.json');
+    const resource = rs.createResource(uri);
+    const library = createInstanceOf(libraryClass);
+    const [b0, b1, writer] = [createInstanceOf(bookClass), createInstanceOf(bookClass), createInstanceOf(writerClass)];
+    (library.eGet(booksRef) as EList<EObject>).addAll([b0, b1]);
+    (library.eGet(writersRef) as EList<EObject>).add(writer);
+    (writer.eGet(writesRef) as EList<EObject>).addAll([b1, b0]);
+    resource.getContents().add(library);
+    await resource.save();
+
+    const freshSet = newResourceSet(converter);
+    freshSet.getPackageRegistry().register(pkg);
+    const reloaded = (await freshSet.getResource(uri, true))!.getContents().get(0);
+    const reloadedBooks = (reloaded.eGet(booksRef) as EList<EObject>).toArray();
+    const reloadedWriter = (reloaded.eGet(writersRef) as EList<EObject>).get(0);
+    const writes = (reloadedWriter.eGet(writesRef) as EList<EObject>).toArray();
+    expect(writes.map((b) => reloadedBooks.indexOf(b))).toEqual([1, 0]);
   });
 
   describe('diagnostics instead of silent data loss or an aborted load', () => {

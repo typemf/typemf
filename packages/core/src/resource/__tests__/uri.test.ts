@@ -100,6 +100,11 @@ describe('URI', () => {
       expect(URI.parse('./campus.xmi').resolve(base).toString()).toBe('file:///workspaces/project/sub/campus.xmi');
     });
 
+    it('resolves a fragment-only reference to the base document', () => {
+      const base = URI.createFileURI('/workspaces/project/city.xmi');
+      expect(URI.parse('#//@books.0').resolve(base).toString()).toBe('file:///workspaces/project/city.xmi#//@books.0');
+    });
+
     it('leaves an already-absolute URI unchanged', () => {
       const base = URI.createFileURI('/workspaces/project/city.xmi');
       const absolute = URI.parse('https://example.org/other.xmi#frag');
