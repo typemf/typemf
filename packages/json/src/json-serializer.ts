@@ -166,7 +166,7 @@ function serializeReferenceValue(
     if (!proxyURI) {
       throw new Error(`eIsProxy() is true but no proxy URI is on record for this ${target.eClass().getName()}.`);
     }
-    return buildRefJson(proxyURI.deresolve(sourceResource.getURI()).toString(), target.eClass(), feature, namespaces);
+    return buildRefJson(proxyRefString(proxyURI, sourceResource.getURI()), target.eClass(), feature, namespaces);
   }
 
   const targetResource = target.eResource();
@@ -179,6 +179,19 @@ function serializeReferenceValue(
     : `${targetResource!.getURI().deresolve(sourceResource.getURI()).toString()}#${fragment}`;
 
   return buildRefJson(refString, target.eClass(), feature, namespaces);
+}
+
+/**
+ * A proxy's URI as a `$ref`, relative to `documentURI` where possible. A proxy into the document
+ * itself keeps the file name (`self.json#/0/books/9`): `#fragment` alone is a local reference,
+ * which loading resolves at once, so a proxy that matches nothing would be lost.
+ */
+function proxyRefString(proxyURI: URI, documentURI: URI): string {
+  if (!proxyURI.trimFragment().equals(documentURI.trimFragment())) return proxyURI.deresolve(documentURI).toString();
+  const fileName = documentURI.trimFragment().getPath().split('/').pop() ?? '';
+  // "a:b.json" alone would read as the scheme "a", as in URI.deresolve.
+  const path = fileName.includes(':') ? `./${fileName}` : fileName;
+  return URI.parse(path).withFragment(proxyURI.getFragment()).toString();
 }
 
 /**

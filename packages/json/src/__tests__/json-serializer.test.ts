@@ -1,5 +1,6 @@
 import {
   createInstanceOf,
+  createProxy,
   DynamicEFactoryImpl,
   EAttributeImpl,
   EClassImpl,
@@ -444,6 +445,56 @@ describe('JsonSerializer', () => {
     const reloadedWriter = (reloaded.eGet(writersRef) as EList<EObject>).get(0);
     const writes = (reloadedWriter.eGet(writesRef) as EList<EObject>).toArray();
     expect(writes.map((b) => reloadedBooks.indexOf(b))).toEqual([1, 0]);
+  });
+
+  it('writes a proxy into the document itself as ./a:b.json#… when the file name has a colon, so it is not read as a scheme', async () => {
+    const { libraryPackage, libraryClass, bookClass, featuredBookRef } = buildSampleMetamodel();
+    const converter = new InMemoryUriConverter();
+    const uri = URI.parse('mem:/m/a:b.json');
+    const target = 'mem:/m/a:b.json#/0/books/9';
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(libraryPackage);
+    const resource = rs.createResource(uri);
+    const library = createInstanceOf(libraryClass);
+    library.eSet(featuredBookRef, createProxy(bookClass, URI.parse(target)));
+    resource.getContents().add(library);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(raw.$roots[0].featuredBook.$ref).toBe('./a:b.json#/0/books/9');
+
+    const freshSet = newResourceSet(converter);
+    freshSet.getPackageRegistry().register(libraryPackage);
+    const loaded = (await freshSet.getResource(uri, true))!;
+    const featured = loaded.getContents().get(0).eGet(featuredBookRef) as EObject;
+    expect(getProxyURI(featured)?.toString()).toBe(target);
+  });
+
+  it('keeps the file name of a proxy into the document itself, so it stays a proxy', async () => {
+    const { libraryPackage, libraryClass, bookClass, featuredBookRef } = buildSampleMetamodel();
+    const converter = new InMemoryUriConverter();
+    const refOf = async (uri: URI) =>
+      JSON.parse(new TextDecoder().decode(await converter.readBinary(uri))).$roots[0].featuredBook.$ref;
+
+    for (const target of ['mem:/m/self.json#/0/books/9', 'mem:/m/self.json']) {
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(libraryPackage);
+      const uri = URI.parse('mem:/m/self.json');
+      const resource = rs.createResource(uri);
+      const library = createInstanceOf(libraryClass);
+      library.eSet(featuredBookRef, createProxy(bookClass, URI.parse(target)));
+      resource.getContents().add(library);
+      await resource.save();
+
+      expect(await refOf(uri), target).toBe(target.replace('mem:/m/', ''));
+
+      const freshSet = newResourceSet(converter);
+      freshSet.getPackageRegistry().register(libraryPackage);
+      const loaded = (await freshSet.getResource(uri, true))!;
+      expect(loaded.getErrors()).toEqual([]);
+      const featured = loaded.getContents().get(0).eGet(featuredBookRef) as EObject;
+      expect(getProxyURI(featured)?.toString()).toBe(target);
+    }
   });
 
   describe('diagnostics instead of silent data loss or an aborted load', () => {

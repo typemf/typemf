@@ -157,7 +157,12 @@ export class XmiSerializer implements EObjectSerializer {
       );
     }
 
-    const ctx: DeserializeContext = { packageRegistry, resourceURI: resource.getURI(), resource };
+    const ctx: DeserializeContext = {
+      packageRegistry,
+      resourceURI: resource.getURI(),
+      resource,
+      sameDocumentProxies: [],
+    };
     const elementToObj = new Map<Element, EObject>();
 
     // Pass 1: construct every object in the document (via its own
@@ -190,6 +195,7 @@ export class XmiSerializer implements EObjectSerializer {
     const roots = [rootObj];
 
     completeObject(root, rootObj, ctx, elementToObj, roots);
+    resolveSameDocumentProxies(ctx, roots);
 
     return roots;
   }
@@ -257,22 +263,49 @@ function writeObjectParts(
       continue;
     }
 
-    // Non-containment: same-document -> attribute; cross-document -> child element(s).
+    // Non-containment. An .ecore file writes every reference as an attribute, as EMF's Ecore
+    // resource does with OPTION_USE_ENCODED_ATTRIBUTE_STYLE; other files write a same-document
+    // reference as an attribute and one into another document as href child elements.
     const encoded = values.map((v) => encodeReferenceValue(v, refFeature, roots, sourceResource, namespaces));
-    const anyCrossDocument = encoded.some((e) => e.crossDocument);
-    if (anyCrossDocument) {
+    const encodedStyle = sourceResource.getURI().getFileExtension() === 'ecore';
+    // An attribute token without "#" would read as a same-document IDREF: such a reference (a
+    // proxy without a fragment) is written as an href child instead.
+    if (encodedStyle && encoded.every((e) => !e.crossDocument || e.value.includes('#'))) {
+      attributes.push([feature.getName() as string, encoded.map((e) => encodedToken(e, refFeature)).join(' ')]);
+    } else if (encoded.some((e) => e.crossDocument)) {
+      // Every value as an href child, as EMF writes such a list; one in this document as "#fragment".
       for (const e of encoded) {
-        const attrs: Array<[string, string]> = [['href', e.value]];
+        const attrs: Array<[string, string]> = [['href', e.crossDocument ? e.value : `#${e.value}`]];
         if (e.xsiType) attrs.unshift(['xsi:type', e.xsiType]);
         childrenXml += renderElement({ tagName: feature.getName() as string, attributes: attrs, childrenXml: '' });
       }
     } else {
-      // As EMF writes them: "#fragment" each, with no type, since the target is in this document.
-      attributes.push([feature.getName() as string, encoded.map((e) => `#${e.value}`).join(' ')]);
+      // An IDREF, as EMF writes it (readers="/"), with no type, since the target is in this
+      // document. A fragment with ":" or "#" gets a "#" in front: bare, EMF and this loader would
+      // read "pkg::A" as a type name and "B#1" as a reference into another document.
+      attributes.push([
+        feature.getName() as string,
+        encoded.map((e) => (/[:#]/.test(e.value) ? `#${e.value}` : e.value)).join(' '),
+      ]);
     }
   }
 
   return { tagName, attributes, childrenXml };
+}
+
+/**
+ * A reference as a token of EMF's encoded attribute style (`XMLSaveImpl.saveEObjectSingle` and
+ * `saveEObjectMany`): `#fragment` in this document; the URI of one in another document, after the
+ * name of its class when that differs from the feature's type and the type is abstract or a type
+ * parameter (`eType="ecore:EClass b.ecore#//B"`, but `eSuperTypes="b.ecore#//B"`, and
+ * `eType="#//C"` for a proxy into this document).
+ */
+function encodedToken(e: EncodedReference, feature: EReference): string {
+  if (!e.crossDocument) return `#${e.value}`;
+  const declared = feature.getEType() as EClass | undefined;
+  const typed = !!declared?.isAbstract() || !!feature.getEGenericType()?.getETypeParameter();
+  // A proxy into this document deresolves to "#fragment", which EMF writes without a type.
+  return e.xsiType && typed && !e.value.startsWith('#') ? `${e.xsiType} ${e.value}` : e.value;
 }
 
 function renderElement(parts: ElementParts): string {
@@ -456,6 +489,15 @@ interface DeserializeContext {
    *  same-document reference is an error (the feature is left unset, the rest of the document
    *  still loads). */
   resource: Resource;
+  /** The proxies read into the document itself, for resolveSameDocumentProxies. */
+  sameDocumentProxies: SameDocumentProxy[];
+}
+
+/** A proxy into the document being read (`href="#//@books.0"`), and where it was put. */
+interface SameDocumentProxy {
+  holder: EObject;
+  feature: EReference;
+  proxy: EObject;
 }
 
 function resolveElementEClass(element: Element, packageRegistry: EPackageRegistry): EClass {
@@ -662,9 +704,10 @@ function completeObject(
     // instead, exactly like the href-child-element case just below.
     const refFeature = feature as EReference;
     const resolved = decodeAttributeFormReference(attr.value, refFeature, element, roots, ctx);
+    for (const r of resolved) noteSameDocumentProxy(ctx, obj, refFeature, r);
     if (refFeature.isMany()) {
       for (const r of resolved) addReference(refFeature, r);
-    } else if (resolved.length > 0) {
+    } else if (resolved.length > 0 && !holdsTargetOf(obj, refFeature, resolved[0]!, ctx, roots)) {
       obj.eSet(refFeature, resolved[0]);
     }
   }
@@ -714,32 +757,38 @@ function completeObject(
     }
 
     // Cross-document reference, written as a <feature href="..."/> child element.
+    // An empty href, as Eclipse writes a reference to the document itself, is the document.
     const href = child.getAttribute('href');
-    if (!href) {
+    if (href === null) {
       throw new Error(`<${child.tagName}> under <${element.tagName}> is a non-containment reference but has no href.`);
     }
     const xsiType = child.getAttributeNS(XSI_NS, 'type');
     const declared = refFeature.getEType() as EClass;
     const proxyEClass = xsiType ? resolvePrefixedName(xsiType, child, ctx.packageRegistry) : declared;
     const proxy = createProxy(proxyEClass, URI.parse(href).resolve(ctx.resourceURI));
+    noteSameDocumentProxy(ctx, obj, refFeature, proxy);
     if (feature.isMany()) {
       addReference(refFeature, proxy);
-    } else {
+    } else if (!holdsTargetOf(obj, refFeature, proxy, ctx, roots)) {
       obj.eSet(feature, proxy);
     }
   }
 }
 
 /**
- * A reference written as an XML attribute - same-document fragments (the common case) and
- * cross-document references into an entirely different document both use this same attribute
- * form in real EMF-authored XMI; a <feature href="..."/> child element is the other form, which
- * this serializer writes for cross-document references. Each whitespace-separated fragment is classified independently: one that parses as an absolute
- * URI (a real scheme, e.g. "http://www.eclipse.org/emf/2002/Ecore#//EString") is cross-document,
- * as is anything with a "#" that doesn't start with one and isn't itself a fragment (e.g.
- * "other.xmi#Dune" - EMF's own relative-href form) - both resolved as a proxy exactly like the
- * href-child-element case; anything else is a same-document fragment, resolved immediately via
- * resolveEmfFragment, since every possible same-document target already exists by this point.
+ * A reference written as an XML attribute, read token by token as EMF's
+ * `XMLHandler.setValueFromId` reads it:
+ * - a token with "#" after its first character is a reference into another document (a proxy,
+ *   e.g. "other.xmi#Dune" or "http://www.eclipse.org/emf/2002/Ecore#//EString"), of the class the
+ *   token before names, if any ("ecore:EDataType http://…#//EString", EMF's encoded attribute
+ *   style), otherwise of the feature's type;
+ * - a token with ":" and no "#" names that class ("ecore:EClass");
+ * - any other token is an object of this document, by its ID or position, with or without a
+ *   leading "#" ("//@books.0", "#//EString", "Dune"), resolved at once, since every object of the
+ *   document exists by this point.
+ * A type name that cannot be resolved, or that no reference follows, and a fragment that matches
+ * nothing, are recorded as errors; the value is left out and the rest of the document still loads
+ * (EMF drops such a value without an error).
  */
 function decodeAttributeFormReference(
   rawValue: string,
@@ -748,53 +797,49 @@ function decodeAttributeFormReference(
   roots: EObject[],
   ctx: DeserializeContext
 ): EObject[] {
-  const tokens = rawValue.split(/\s+/).filter((t) => t.length > 0);
-  const paired =
-    tokens.length > 0 &&
-    tokens.length % 2 === 0 &&
-    tokens.every((t, i) => (i % 2 === 0 ? looksLikeTypeToken(t) : true));
-
-  const pairs: Array<{ typeToken: string | undefined; fragment: string }> = paired
-    ? tokens.filter((_, i) => i % 2 === 1).map((fragment, i) => ({ typeToken: tokens[i * 2], fragment }))
-    : tokens.map((fragment) => ({ typeToken: undefined, fragment }));
-
-  return pairs.flatMap(({ typeToken, fragment }) => {
-    const hashIndex = fragment.indexOf('#');
-    const isRelativeCrossDocument = hashIndex > 0 && !isAbsoluteUri(fragment);
-    if (isAbsoluteUri(fragment) || isRelativeCrossDocument) {
-      const declared = feature.getEType() as EClass;
-      const proxyEClass = typeToken ? resolvePrefixedName(typeToken, contextElement, ctx.packageRegistry) : declared;
-      return [createProxy(proxyEClass, URI.parse(fragment).resolve(ctx.resourceURI))];
+  const result: EObject[] = [];
+  const error = (message: string) => ctx.resource.getErrors().push({ message });
+  let typeToken: string | undefined;
+  for (const token of rawValue.split(/\s+/).filter((t) => t.length > 0)) {
+    const hashIndex = token.indexOf('#');
+    if (hashIndex === -1 && token.includes(':')) {
+      if (typeToken) error(unusedTypeTokenMessage(typeToken, feature));
+      typeToken = token;
+      continue;
+    }
+    if (hashIndex > 0) {
+      let proxyEClass = feature.getEType() as EClass;
+      if (typeToken) {
+        try {
+          proxyEClass = resolvePrefixedName(typeToken, contextElement, ctx.packageRegistry);
+        } catch (e) {
+          error(`Reference '${token}' on feature '${feature.getName()}' left out: ${(e as Error).message}`);
+          typeToken = undefined;
+          continue;
+        }
+      }
+      result.push(createProxy(proxyEClass, URI.parse(token).resolve(ctx.resourceURI)));
+      typeToken = undefined;
+      continue;
     }
 
-    // Same-document references are usually written with a leading "#"
-    // (e.g. eType="#//EString"), as EMF and this serializer write them;
-    // older files may omit it. Strip it here, at the point raw XML
-    // attribute text becomes a fragment to resolve.
-    const normalized = fragment.startsWith('#') ? fragment.slice(1) : fragment;
-    const resolved = resolveEmfFragment(normalized, roots);
+    // An object of this document: the type before it, if any, is not needed.
+    typeToken = undefined;
+    const resolved = resolveEmfFragment(hashIndex === 0 ? token.slice(1) : token, roots);
     if (!resolved) {
-      // Recorded as an error rather than thrown, so the rest of the document still loads
-      // (EMF's own behavior) - the feature is simply left unset for this value.
-      ctx.resource.getErrors().push({
-        message: `Unresolved same-document reference '${fragment}' on feature '${feature.getName()}': no object matches this fragment in this document.`,
-      });
-      return [];
+      error(
+        `Unresolved same-document reference '${token}' on feature '${feature.getName()}': no object matches this fragment in this document.`
+      );
+      continue;
     }
-    return [resolved];
-  });
+    result.push(resolved);
+  }
+  if (typeToken) error(unusedTypeTokenMessage(typeToken, feature));
+  return result;
 }
 
-function looksLikeTypeToken(token: string): boolean {
-  return token.includes(':') && !token.startsWith('/') && !token.startsWith('#');
-}
-
-/** A real scheme prefix immediately followed by "//" or "#" (e.g. "http://...",
- *  "platform:/resource/...#//Foo") - the unambiguous signal of an absolute URI, never produced by
- *  a same-document fragment (computeEmfFragment's own output starts with "/" or a digit, never a
- *  scheme) or a prefixed type token like "ecore:EDataType" (never followed by "//" or "#"). */
-function isAbsoluteUri(token: string): boolean {
-  return /^[a-zA-Z][a-zA-Z0-9+.-]*:(\/\/|#)/.test(token);
+function unusedTypeTokenMessage(typeToken: string, feature: EReference): string {
+  return `'${typeToken}' on feature '${feature.getName()}' left out: a token with ':' and no '#' names a type, and no reference follows it.`;
 }
 
 /**
@@ -816,6 +861,73 @@ function decodeAttributeValue(
       message: `Invalid value for '${feature.getName()}' on <${element.tagName}>: ${(err as Error).message}`,
     });
     return undefined;
+  }
+}
+
+/**
+ * Whether the single-valued `feature` of `holder` already holds the object that `value`, a proxy
+ * into the document being read, stands for, in a reference with an opposite: the other end,
+ * written as an IDREF (`<writers books="b0 b1"/>`), set it before the href
+ * (`<books id="b0"><author href="#//@writers.0"/></books>`). Setting the proxy would take the
+ * holder out of the other end's list and resolveSameDocumentProxies would put it back at the
+ * end, so the list would lose the document's order. EMF keeps the holder in its place and adds it
+ * once more at the end; TypeMF keeps each element of such a list once.
+ */
+function holdsTargetOf(
+  holder: EObject,
+  feature: EReference,
+  value: EObject,
+  ctx: DeserializeContext,
+  roots: EObject[]
+): boolean {
+  const current = holder.eGet(feature) as EObject | undefined;
+  if (!current || !feature.getEOpposite()) return false;
+  const uri = getProxyURI(value);
+  if (!uri?.trimFragment().equals(ctx.resourceURI.trimFragment())) return false;
+  return resolveEmfFragment(uri.getFragment() ?? '', roots) === current;
+}
+
+/** Remembers `value` if it is a proxy into the document being read (EMF's `handleProxy`). */
+function noteSameDocumentProxy(ctx: DeserializeContext, holder: EObject, feature: EReference, value: EObject): void {
+  if (getProxyURI(value)?.trimFragment().equals(ctx.resourceURI.trimFragment())) {
+    ctx.sameDocumentProxies.push({ holder, feature, proxy: value });
+  }
+}
+
+/**
+ * Replaces each proxy into the document itself, in a reference with an opposite, by its target,
+ * as EMF's `XMLHandler.handleForwardReferences` does at the end of the document. Eclipse writes
+ * such a reference as an `href` when the list also holds objects of other files, and the other
+ * end, written as an IDREF (`readers="/"`), has already added the target: the target is moved to
+ * the proxy's place and the proxy removed. Otherwise the proxy is replaced at its place, at both
+ * ends, also when the opposite is transient. Without an opposite the proxy stays, as in EMF.
+ */
+function resolveSameDocumentProxies(ctx: DeserializeContext, roots: EObject[]): void {
+  for (const { holder, feature, proxy } of ctx.sameDocumentProxies) {
+    const opposite = feature.getEOpposite();
+    if (!opposite || !feature.isChangeable()) continue;
+    const target = resolveEmfFragment(getProxyURI(proxy)!.getFragment() ?? '', roots);
+    if (!target) continue;
+    if (!feature.getEType()!.isInstance(target)) {
+      ctx.resource.getErrors().push({
+        message: `The reference '${getProxyURI(proxy)!.toString()}' on feature '${feature.getName()}' names an object of the wrong type.`,
+      });
+      continue;
+    }
+    if (!feature.isMany()) {
+      if (holder.eGet(feature) === proxy) holder.eSet(feature, target);
+      continue;
+    }
+    const list = holder.eGet(feature) as EList<EObject>;
+    const proxyIndex = list.indexOf(proxy);
+    if (proxyIndex === -1) continue;
+    const targetIndex = list.indexOf(target);
+    if (targetIndex === -1) {
+      list.set(proxyIndex, target);
+    } else {
+      list.move(targetIndex, proxyIndex);
+      list.remove(proxy);
+    }
   }
 }
 

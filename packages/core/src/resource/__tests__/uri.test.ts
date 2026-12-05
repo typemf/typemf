@@ -142,5 +142,83 @@ describe('URI', () => {
       const relative = URI.parse('campus.xmi');
       expect(relative.deresolve(base).equals(relative)).toBe(true);
     });
+
+    describe('a URI into the base document itself, as EMF', () => {
+      const base = URI.parse('file:///ws/m/a.xmi');
+
+      it('keeps only the fragment', () => {
+        expect(URI.parse('file:///ws/m/a.xmi#//@books.0').deresolve(base).toString()).toBe('#//@books.0');
+        expect(URI.parse('file:///ws/m/a.xmi#').deresolve(base).toString()).toBe('#');
+      });
+
+      it('is the empty reference without a fragment', () => {
+        const relative = URI.parse('file:///ws/m/a.xmi').deresolve(base);
+        expect(relative.toString()).toBe('');
+        expect(relative.isRelative()).toBe(true);
+      });
+
+      it("ignores the base's fragment", () => {
+        const target = URI.parse('file:///ws/m/a.xmi#//@books.0');
+        expect(target.deresolve(URI.parse('file:///ws/m/a.xmi#x')).toString()).toBe('#//@books.0');
+      });
+
+      it('compares the query, which is part of the path', () => {
+        const target = URI.parse('file:///ws/m/a.xmi?q#f');
+        expect(target.deresolve(base).toString()).toBe('a.xmi?q#f');
+        expect(target.deresolve(URI.parse('file:///ws/m/a.xmi?q')).toString()).toBe('#f');
+      });
+    });
+
+    it('gives only the fragment for a URI without authority into the base document', () => {
+      expect(URI.parse('mem:a.xmi#f').deresolve(URI.parse('mem:a.xmi')).toString()).toBe('#f');
+    });
+
+    it('puts ./ in front of a first segment with a colon, so it is not read as a scheme', () => {
+      const base = URI.parse('file:///ws/m/x.xmi');
+      const relative = URI.parse('file:///ws/m/a:b.xmi#f').deresolve(base);
+      expect(relative.toString()).toBe('./a:b.xmi#f');
+      expect(relative.resolve(base).toString()).toBe('file:///ws/m/a:b.xmi#f');
+    });
+
+    it('leaves a URI on another Windows drive unchanged, as EMF', () => {
+      const target = URI.parse('file:///D:/ws/m/b.xmi#f');
+      expect(target.deresolve(URI.parse('file:///C:/ws/m/a.xmi')).toString()).toBe('file:///D:/ws/m/b.xmi#f');
+      expect(target.deresolve(URI.parse('file:///D:/ws/a.xmi')).toString()).toBe('m/b.xmi#f');
+    });
+
+    describe("always names the target's last segment, as EMF's findRelativePath", () => {
+      const base = URI.parse('file:///ws/m/a.xmi');
+
+      it("gives ../m for the base's folder without a trailing slash", () => {
+        expect(URI.parse('file:///ws/m').deresolve(base).toString()).toBe('../m');
+      });
+
+      it("gives ./ for the base's folder", () => {
+        expect(URI.parse('file:///ws/m/').deresolve(base).toString()).toBe('./');
+        expect(URI.parse('file:///ws/m/#f').deresolve(base).toString()).toBe('./#f');
+      });
+    });
+
+    it('resolves back to the URI it came from', () => {
+      const base = URI.parse('file:///ws/m/a.xmi');
+      const targets = [
+        'file:///ws/m/a.xmi#//@books.0',
+        'file:///ws/m/a.xmi',
+        'file:///ws/m/a.xmi#',
+        'file:///ws/m/a.xmi?q#f',
+        'file:///ws/m/b.xmi#x',
+        'file:///ws/m/sub/a.xmi#f',
+        'file:///ws/a.xmi#f',
+        'file:///ws/m',
+        'file:///ws/m/',
+        'file:///ws/m/#f',
+        'file:///ws/',
+        'file:///other/m/a.xmi',
+        'file:///ws/m/a:b.xmi#f',
+      ];
+      for (const target of targets) {
+        expect(URI.parse(target).deresolve(base).resolve(base).toString(), target).toBe(target);
+      }
+    });
   });
 });

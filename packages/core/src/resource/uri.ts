@@ -86,24 +86,42 @@ export class URI {
 
   /**
    * The shortest relative reference from `base` to this URI if both have the same scheme and
-   * authority, unchanged otherwise. The inverse of {@link resolve}.
+   * authority, unchanged otherwise, and unchanged when the two name different Windows drives
+   * (`/C:/…` and `/D:/…`). For `file:///…` URIs with normalized paths, this gives what EMF's
+   * `deresolve` gives as its XMI saver uses it, except where noted:
+   * - a URI into the base document itself gives only the fragment (`#//@books.0`, or the empty
+   *   reference without one);
+   * - the last segment of this URI's path is always written: `../m` for the base's folder `/ws/m`
+   *   without a trailing slash, `./` for `/ws/m/` (EMF writes `.`);
+   * - other folders are reached with `../` (`../a.xmi#f`, where EMF's plain `deresolve` keeps an
+   *   absolute path).
+   *
+   * A first segment with a `:` (`a:b.xmi`) gets a `./` in front, so it is not read as a scheme
+   * (RFC 3986 §4.2; EMF writes `a:b.xmi`).
+   *
+   * Not as in EMF: a URI with an authority (`file://host/…`) is compared as part of its path, and
+   * a path with `..` or `//` segments gets a relative reference where EMF keeps it absolute.
    */
   deresolve(base: URI): URI {
     if (this.isRelative() || this.scheme !== base.scheme || this.hasAuthority !== base.hasAuthority) return this;
+    if (this.path === base.path) return new URI(undefined, false, '', this.fragment);
+    if (driveOf(this.path) !== driveOf(base.path)) return this;
 
     const baseDirSegments = base.path.split('/').slice(0, -1);
     const targetSegments = this.path.split('/');
     let common = 0;
     while (
       common < baseDirSegments.length &&
-      common < targetSegments.length &&
+      common < targetSegments.length - 1 &&
       baseDirSegments[common] === targetSegments[common]
     ) {
       common++;
     }
     const upSegments = baseDirSegments.slice(common).map(() => '..');
     const relativePath = [...upSegments, ...targetSegments.slice(common)].join('/');
-    return new URI(undefined, false, relativePath, this.fragment);
+    const firstSegment = relativePath.split('/')[0]!;
+    const prefix = relativePath === '' || firstSegment.includes(':') ? './' : '';
+    return new URI(undefined, false, prefix + relativePath, this.fragment);
   }
 
   toString(): string {
@@ -116,6 +134,11 @@ export class URI {
   equals(other: URI): boolean {
     return this.toString() === other.toString();
   }
+}
+
+/** The Windows drive an absolute path starts with (`C:` of `/C:/ws/a.xmi`), EMF's `device`. */
+function driveOf(path: string): string | undefined {
+  return /^\/([A-Za-z]:)(?:\/|$)/.exec(path)?.[1];
 }
 
 /** Resolves "." and ".." segments (RFC 3986-style, simplified for the plain filesystem-like

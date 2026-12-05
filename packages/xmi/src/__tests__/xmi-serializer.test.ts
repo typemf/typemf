@@ -111,7 +111,8 @@ describe('XmiSerializer', () => {
     await resource.save();
 
     const raw = new TextDecoder().decode(await converter.readBinary(uri));
-    expect(raw).toContain('featuredBook="#Dune"');
+    // An IDREF without "#", as EMF writes it in an XMI file (an .ecore file writes "#Dune").
+    expect(raw).toContain('featuredBook="Dune"');
 
     const freshSet = newResourceSet(converter);
     freshSet.getPackageRegistry().register(libraryPackage);
@@ -137,7 +138,7 @@ describe('XmiSerializer', () => {
     await resource.save();
 
     const raw = new TextDecoder().decode(await converter.readBinary(uri));
-    expect(raw).toContain('featuredBook="#//@books.0"');
+    expect(raw).toContain('featuredBook="//@books.0"');
 
     const freshSet = newResourceSet(converter);
     freshSet.getPackageRegistry().register(libraryPackage);
@@ -516,6 +517,172 @@ describe('XmiSerializer', () => {
       expect(getProxyURI(proxy)?.toString()).toBe('mem:duplicates.xmi#//@books.0');
       const favourites = (await rs.resolveFeature(library, favouritesRef)) as EList<EObject>;
       expect(favourites.get(0) === (library.eGet(booksRef) as EList<EObject>).get(0)).toBe(true);
+    });
+
+    it('saves a proxy into the same document as an href with only the fragment, as EMF', async () => {
+      const { converter, uri, resource } = await load(`${header}>
+  <books title="Dune"/>
+  <favourites href="#//@books.0"/>
+</lib:Library>`);
+
+      await resource.save();
+      const raw = new TextDecoder().decode(await converter.readBinary(uri));
+      expect(raw).toContain('<favourites href="#//@books.0"/>');
+    });
+
+    it('loads an empty href, as Eclipse writes it, as a proxy for the document itself', async () => {
+      const { converter, uri, resource, library, favouritesRef } = await load(`${header}>
+  <books title="Dune"/>
+  <favourites href=""/>
+</lib:Library>`);
+
+      expect(resource.getErrors()).toEqual([]);
+      const proxy = (library.eGet(favouritesRef) as EList<EObject>).get(0);
+      expect(proxy.eIsProxy()).toBe(true);
+      expect(getProxyURI(proxy)?.toString()).toBe('mem:duplicates.xmi');
+
+      await resource.save();
+      const raw = new TextDecoder().decode(await converter.readBinary(uri));
+      expect(raw).toContain('<favourites href=""/>');
+    });
+
+    it('keeps an object of the document in a list that also holds a proxy into another file', async () => {
+      const { converter, uri, resource } = await load(`${header} favourites="//@books.0">
+  <books title="Dune"/>
+  <favourites href="other.xmi#//@books.0"/>
+</lib:Library>`);
+
+      await resource.save();
+      const raw = new TextDecoder().decode(await converter.readBinary(uri));
+      // The book's ID (its title in the sample metamodel) as the fragment, with the "#".
+      expect(raw).toContain('<favourites href="#Dune"/>');
+
+      // Loaded back as a proxy into the document, as EMF loads an href, which resolves to the book.
+      const { rs, library, favouritesRef, booksRef } = await load(raw);
+      const favourites = (library.eGet(favouritesRef) as EList<EObject>).toArray();
+      expect(favourites.map((f) => getProxyURI(f)?.toString())).toEqual([
+        'mem:duplicates.xmi#Dune',
+        'mem:other.xmi#//@books.0',
+      ]);
+      const book = (library.eGet(booksRef) as EList<EObject>).get(0);
+      expect((await rs.resolve(favourites[0]!)) === book).toBe(true);
+    });
+  });
+
+  describe('an href into the document itself in a two-way reference, as EMF', () => {
+    /**
+     *   Library: books : Book[*] (containment), favourites : Book[*] <-> Book.readers : Library[*],
+     *            plain : Book[*] (no opposite)
+     * The expected lists are what EMF 2.42 loads from the same documents, run for #101.
+     */
+    function readersModel() {
+      const pkg = new EPackageImpl();
+      pkg.setName('lib');
+      pkg.setNsURI('http://example.org/lib101q');
+      pkg.setNsPrefix('lib');
+      const cls = (name: string) => {
+        const c = new EClassImpl();
+        c.setName(name);
+        pkg.getEClassifiers().add(c);
+        c.setEPackage(pkg);
+        return c;
+      };
+      const [library, book] = [cls('Library'), cls('Book')];
+      const ref = (owner: EClassImpl, name: string, type: EClassImpl, containment = false) => {
+        const r = new EReferenceImpl();
+        r.setName(name);
+        r.setEType(type);
+        r.setUpperBound(-1);
+        r.setContainment(containment);
+        r.setEContainingClass(owner);
+        owner.getEStructuralFeatures().add(r);
+        return r;
+      };
+      const books = ref(library, 'books', book, true);
+      const favourites = ref(library, 'favourites', book);
+      const plain = ref(library, 'plain', book);
+      const title = new EAttributeImpl();
+      title.setName('title');
+      title.setEType(EcorePackageImpl.eINSTANCE.getEString());
+      title.setEContainingClass(book);
+      book.getEStructuralFeatures().add(title);
+      const readers = ref(book, 'readers', library);
+      favourites.setEOpposite(readers);
+      readers.setEOpposite(favourites);
+      pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+      return { pkg, books, favourites, plain, title, readers };
+    }
+
+    async function load(body: string) {
+      const model = readersModel();
+      const converter = new InMemoryUriConverter();
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(model.pkg);
+      const uri = URI.parse('mem:two-way.xmi');
+      await converter.writeBinary(
+        uri,
+        new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
+<lib:Library xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:lib="http://example.org/lib101q">
+${body}
+</lib:Library>`)
+      );
+      const resource = (await rs.getResource(uri, true))!;
+      const library = resource.getContents().get(0);
+      const label = (o: EObject) => (o.eIsProxy() ? getProxyURI(o)!.toString() : o.eGet(model.title));
+      const labels = (o: EObject, feature: EReferenceImpl) => (o.eGet(feature) as EList<EObject>).toArray().map(label);
+      const book = (i: number) => (library.eGet(model.books) as EList<EObject>).get(i);
+      return { ...model, converter, uri, resource, library, labels, book };
+    }
+
+    it('moves the object the other end added to the place of the proxy', async () => {
+      const { library, favourites, readers, labels, book } = await load(`  <books title="Dune" readers="/"/>
+  <books title="Emma"/>
+  <favourites href="#//@books.0"/>
+  <favourites href="other.xmi#//@books.0"/>`);
+
+      expect(labels(library, favourites)).toEqual(['Dune', 'mem:other.xmi#//@books.0']);
+      expect((book(0).eGet(readers) as EList<EObject>).toArray()).toEqual([library]);
+    });
+
+    it('does so for each proxy, in the order of the document', async () => {
+      const { library, favourites, labels } = await load(`  <books title="Dune" readers="/"/>
+  <books title="Emma" readers="/"/>
+  <favourites href="other.xmi#//@books.0"/>
+  <favourites href="#//@books.1"/>
+  <favourites href="#//@books.0"/>`);
+
+      expect(labels(library, favourites)).toEqual(['mem:other.xmi#//@books.0', 'Emma', 'Dune']);
+    });
+
+    it('replaces the proxy by its target at both ends when the other end is not written', async () => {
+      const { library, favourites, readers, labels, book } = await load(`  <books title="Dune"/>
+  <favourites href="other.xmi#//@books.0"/>
+  <favourites href="#//@books.0"/>`);
+
+      expect(labels(library, favourites)).toEqual(['mem:other.xmi#//@books.0', 'Dune']);
+      expect((book(0).eGet(readers) as EList<EObject>).toArray()).toEqual([library]);
+    });
+
+    it('keeps the proxy in a reference without an opposite', async () => {
+      const { library, plain, labels } = await load(`  <books title="Dune"/>
+  <plain href="#//@books.0"/>`);
+
+      expect(labels(library, plain)).toEqual(['mem:two-way.xmi#//@books.0']);
+    });
+
+    it('keeps the number of entries across save and load', async () => {
+      const first = await load(`  <books title="Dune" readers="/"/>
+  <favourites href="#//@books.0"/>
+  <favourites href="other.xmi#//@books.0"/>`);
+      await first.resource.save();
+      const saved = new TextDecoder().decode(await first.converter.readBinary(first.uri));
+      const body = saved.slice(
+        saved.indexOf('>', saved.indexOf('<lib:Library')) + 1,
+        saved.lastIndexOf('</lib:Library>')
+      );
+
+      const second = await load(body);
+      expect(second.labels(second.library, second.favourites)).toEqual(['Dune', 'mem:other.xmi#//@books.0']);
     });
   });
 

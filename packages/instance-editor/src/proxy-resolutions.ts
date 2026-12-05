@@ -4,7 +4,8 @@ import { wellKnownEcoreId } from './well-known-ecore-id.js';
 
 /** A reference into another file that could not be resolved, as the editor shows it. */
 export interface UnresolvedReference {
-  /** The reference's URI, relative to the document where possible, as the document writes it. */
+  /** The reference's URI, relative to the document where possible (`other.uvl#x`); for one into
+   *  the document itself its `#fragment`, or the document's file name when it has no fragment. */
   uri: string;
   /** Why it could not be resolved. */
   reason: string;
@@ -100,7 +101,9 @@ export class ProxyResolutions {
   private describeFailure(proxy: EObject, err: Error): UnresolvedReference {
     const proxyURI = getProxyURI(proxy);
     if (!proxyURI) return { uri: '(unknown)', reason: err.message };
-    const uri = proxyURI.deresolve(this.documentURI()).toString();
+    // A reference into the document itself is only its fragment, or empty without one: then the
+    // file name.
+    const uri = proxyURI.deresolve(this.documentURI()).toString() || (proxyURI.getPath().split('/').pop() ?? '');
     const fileURI = proxyURI.trimFragment();
     const extension = fileURI.getFileExtension();
     const isPackage = this.resourceSet.getPackageRegistry().containsPackage(fileURI.toString());

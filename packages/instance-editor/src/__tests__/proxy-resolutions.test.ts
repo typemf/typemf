@@ -426,6 +426,18 @@ describe('references the editor cannot resolve', () => {
     expect(unknown?.reason).toContain("fragment 'no_such_feature' did not match");
   });
 
+  it('reports a reference into the document itself by its fragment, or by the file name without one', async () => {
+    const s = setup({ withUvlReader: false });
+    await writeMappingDocument(s, ['mapping.json#/9', 'mapping.json']);
+    const { document, mapping } = await openDocument(s);
+
+    const snapshot = await snapshotOf(document, document.objectIds.idFor(mapping));
+    const [fragmentId, fileId] = snapshot.references.variability as string[];
+
+    expect((await snapshotOf(document, fragmentId!)).unresolved?.uri).toBe('#/9');
+    expect((await snapshotOf(document, fileId!)).unresolved?.uri).toBe('mapping.json');
+  });
+
   it('saves unresolved references exactly as they were read', async () => {
     const s = setup({ withUvlReader: false });
     const original = await writeMappingDocument(s, ['variability.uvl#constructive'], 'other.uvl#x');
