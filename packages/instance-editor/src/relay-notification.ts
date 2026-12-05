@@ -23,7 +23,7 @@ function encodeWireValue(
 /**
  * Translates one already-happened local Notification into the ApplyEditRequest asking the host
  * to replay the equivalent change on the real object - or undefined if it can't or shouldn't be
- * relayed at all (an event type this project never actually fires, a notifier/feature this
+ * relayed at all (an event type the webview's edits never fire, a notifier/feature this
  * registry has no host id for, or a reference value with nothing to reference on the host side).
  *
  * `requestId` is the caller's own to mint (see host-message-uri-converter.ts's own
@@ -31,7 +31,7 @@ function encodeWireValue(
  */
 /**
  * A relayNotification outcome that isn't a real ApplyEditRequest: either a genuinely expected,
- * silent no-op (an event type this project's own eNotify call sites never fire), or a real
+ * silent no-op (an event type the webview's edits never fire), or a real
  * problem worth surfacing (the edit happened locally but there is nothing to tell the host to
  * apply it to/with, or no way to encode the value at all) - see RelayFailure's own reason field
  * for which. Kept as a distinct return shape from `undefined`-meaning-only-"skip silently", so
@@ -50,9 +50,10 @@ export function relayNotification(
     notification.eventType !== 'SET' &&
     notification.eventType !== 'UNSET' &&
     notification.eventType !== 'ADD' &&
-    notification.eventType !== 'REMOVE'
+    notification.eventType !== 'REMOVE' &&
+    notification.eventType !== 'MOVE'
   ) {
-    return undefined; // not one of the four event types this project's own eNotify call sites ever fire
+    return undefined; // not one of the event types the webview's edits fire
   }
 
   const objectId = registry.hostIdFor(notification.notifier);
@@ -62,25 +63,28 @@ export function relayNotification(
       reason: `Could not relay an edit: this editor has no host-side id for the edited object or its feature (feature '${notification.feature?.getName() ?? '(unknown)'}'). The change was applied locally but not sent to the real document.`,
     };
   }
+  const feature = notification.feature;
+  const cannotEncode = (): RelayFailure => ({
+    reason: `Could not relay an edit to feature '${feature?.getName() ?? '(unknown)'}': a value of the change could not be encoded. The change was applied locally but not sent to the real document.`,
+  });
 
-  // REMOVE identifies WHAT to remove via the removed value (oldValue) itself, not position - more
-  // robust than a positional index, which could have drifted if another edit happened concurrently
-  // between this notification firing and the host actually applying it.
+  // A change of a list entry names it by its position and the element the webview found there:
+  // REMOVE by the removed element, MOVE by the moved one (its former index in oldPosition), a SET
+  // in a list by the replaced one (in oldValue). The host checks that it finds the same element
+  // there, so a list holding a value twice is changed at the right entry.
+  const inList = notification.position !== undefined && feature?.isMany() === true;
   const rawValue = notification.eventType === 'REMOVE' ? notification.oldValue : notification.newValue;
   // A SET that leaves no value behind (undefined means unset; a reference may also be set to null)
   // has no value to encode: the host replays it as the UNSET it amounts to.
   const clears =
     notification.eventType === 'SET' &&
-    (rawValue === undefined || (rawValue === null && isEReference(notification.feature)));
+    !inList &&
+    (rawValue === undefined || (rawValue === null && isEReference(feature)));
   const eventType = clears ? 'UNSET' : notification.eventType;
-  const value = eventType === 'UNSET' ? undefined : encodeWireValue(rawValue, notification.feature, registry);
-  if (eventType !== 'UNSET' && value === undefined) {
-    return {
-      reason: `Could not relay an edit to feature '${notification.feature?.getName() ?? '(unknown)'}': its new value could not be encoded. The change was applied locally but not sent to the real document.`,
-    };
-  }
+  const value = eventType === 'UNSET' ? undefined : encodeWireValue(rawValue, feature, registry);
+  if (eventType !== 'UNSET' && value === undefined) return cannotEncode();
 
-  return {
+  const request: ApplyEditRequest = {
     type: 'typemf/applyEdit',
     requestId,
     objectId,
@@ -89,4 +93,10 @@ export function relayNotification(
     value,
     position: notification.position,
   };
+  if (eventType === 'SET' && inList) {
+    request.oldValue = encodeWireValue(notification.oldValue, feature, registry);
+    if (request.oldValue === undefined) return cannotEncode();
+  }
+  if (eventType === 'MOVE') request.oldPosition = notification.oldValue as number;
+  return request;
 }

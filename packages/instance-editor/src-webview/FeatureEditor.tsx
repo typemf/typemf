@@ -255,8 +255,9 @@ function ManyValuedAttributeEditor({ obj, feature }: AttributeEditorProps): Reac
 
 /**
  * One entry of a many-valued attribute. A value the list may not take - one that another entry of
- * a unique attribute already holds - stays a draft of this row: it is shown marked and not stored,
- * so typing can go on through it, and it is dropped when the row loses focus.
+ * a unique attribute already holds, or no value, as an emptied number field gives - stays a draft
+ * of this row: it is shown marked and not stored, so typing can go on through it, and it is
+ * dropped when the row loses focus.
  */
 function ListValueRow({
   list,
@@ -274,7 +275,13 @@ function ListValueRow({
   return (
     <div
       className={draft ? 'feature-list-row feature-list-row-duplicate' : 'feature-list-row'}
-      title={draft ? 'Another entry already holds this value; it is not saved.' : undefined}
+      title={
+        !draft
+          ? undefined
+          : draft.value === undefined
+            ? 'A list entry needs a value; this one is not saved.'
+            : 'Another entry already holds this value; it is not saved.'
+      }
       onBlur={() => setDraft(undefined)}
     >
       <ValueEditor
@@ -286,11 +293,10 @@ function ListValueRow({
             return;
           }
           setDraft(undefined);
-          list.removeAt(index);
-          list.addAt(index, v);
+          list.set(index, v);
         }}
       />
-      <button className="feature-list-remove" onClick={() => list.remove(item)} aria-label="Remove">
+      <button className="feature-list-remove" onClick={() => list.removeAt(index)} aria-label="Remove">
         {'✕'}
       </button>
     </div>
@@ -329,7 +335,6 @@ function ManyReferenceEditor({
   const { resourceSet, objectRegistry } = environment;
   const list = obj.eGet(feature) as EList<EObject>;
   const version = useObjectVersion(obj);
-  const items = [...list];
   const resolvedItems = useResolvedList(list, version, resourceSet);
   return (
     <div className="feature-list">
@@ -351,7 +356,7 @@ function ManyReferenceEditor({
               {editable && (
                 <button
                   className="feature-reference-remove"
-                  onClick={() => list.remove(items[index]!)} // the element the list holds, not the resolved one
+                  onClick={() => list.removeAt(index)}
                   aria-label="Remove"
                   title="Remove"
                 >

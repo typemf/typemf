@@ -25,6 +25,11 @@ describe('canReplaceListValue', () => {
   it('accepts any value of an attribute that is not unique', () => {
     expect(canReplaceListValue(list, tagsAttribute(false), 1, 'a')).toBe(true);
   });
+
+  it('refuses no value, as an emptied or unfinished number field gives', () => {
+    expect(canReplaceListValue(list, tagsAttribute(true), 1, undefined)).toBe(false);
+    expect(canReplaceListValue(list, tagsAttribute(false), 1, undefined)).toBe(false);
+  });
 });
 
 describe('canAddListValue', () => {
