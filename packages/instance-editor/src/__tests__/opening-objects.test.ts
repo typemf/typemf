@@ -224,6 +224,74 @@ describe('opening objects in the webview', () => {
     expect([...books]).toHaveLength(2);
   });
 
+  it.each([1, -1])('keeps opposite list order when opening a reference with upper bound %s', async (upperBound) => {
+    const shelf = buildShelfPackage();
+    const library = shelf.getEClassifier('Library') as EClass;
+    const book = shelf.getEClassifier('Book') as EClass;
+    const author = new EClassImpl();
+    author.setName('Author');
+    shelf.getEClassifiers().add(author);
+
+    const libraryAuthors = new EReferenceImpl();
+    libraryAuthors.setName('authors');
+    libraryAuthors.setEType(author);
+    libraryAuthors.setContainment(true);
+    libraryAuthors.setUpperBound(-1);
+    libraryAuthors.setFeatureID(1);
+    library.getEStructuralFeatures().add(libraryAuthors);
+
+    const authors = new EReferenceImpl();
+    authors.setName('authors');
+    authors.setEType(author);
+    authors.setUpperBound(upperBound);
+    authors.setFeatureID(2);
+    book.getEStructuralFeatures().add(authors);
+    const books = new EReferenceImpl();
+    books.setName('books');
+    books.setEType(book);
+    books.setUpperBound(-1);
+    books.setFeatureID(0);
+    author.getEStructuralFeatures().add(books);
+    authors.setEOpposite(books);
+    books.setEOpposite(authors);
+
+    const editor = await openDocument(
+      'opposites.xmi',
+      `<shelf:Library ${HEADER} xmlns:shelf="https://example.org/shelf">` +
+        '<authors books="//@books.0 //@books.1"/>' +
+        '<books title="A" authors="//@authors.0"/><books title="B" authors="//@authors.0"/>' +
+        '</shelf:Library>',
+      shelf
+    );
+    const authorProxies = editor.webviewRoot.eGet(
+      editor.webviewRoot.eClass().getEStructuralFeature('authors')!
+    ) as EList<EObject>;
+    const openedAuthor = await editor.open(authorProxies.get(0));
+    const authorBooks = openedAuthor.eGet(openedAuthor.eClass().getEStructuralFeature('books')!) as EList<EObject>;
+    const [firstProxy, secondProxy] = authorBooks.toArray();
+    expect(authorBooks.size()).toBe(2);
+
+    const second = await editor.open(secondProxy!);
+    expect(authorBooks.size()).toBe(2);
+    expect(authorBooks.get(0)).toBe(firstProxy);
+    expect(authorBooks.get(1)).toBe(second);
+    const first = await editor.open(firstProxy!);
+    expect(authorBooks.size()).toBe(2);
+    expect(authorBooks.get(0)).toBe(first);
+    expect(authorBooks.get(1)).toBe(second);
+
+    for (const openedBook of [first, second]) {
+      const bookAuthors = openedBook.eGet(openedBook.eClass().getEStructuralFeature('authors')!);
+      if (upperBound === 1) {
+        expect(bookAuthors).toBe(openedAuthor);
+      } else {
+        expect((bookAuthors as EList<EObject>).size()).toBe(1);
+        expect((bookAuthors as EList<EObject>).get(0)).toBe(openedAuthor);
+      }
+    }
+    await editor.expectUnchanged();
+  });
+
   it('leaves a feature in its class when a reference to it is followed first', async () => {
     const text =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
