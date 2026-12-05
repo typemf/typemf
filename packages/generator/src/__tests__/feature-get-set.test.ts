@@ -120,6 +120,14 @@ describe('findFeatureAnnotationProblems', () => {
     );
   });
 
+  it('stops the generation for a `set` or `unset` on a many-valued feature, naming it (#51)', () => {
+    for (const opts of [{ set: 'this.raw = value;' }, { unset: 'this.raw = [];' }]) {
+      expect(() => generate(pkgWith(feature('tags', { many: true, ...opts })), typescriptTemplateSet)).toThrow(
+        /Cannot generate[\s\S]*C\.tags/
+      );
+    }
+  });
+
   it('accepts a `set` on a single-valued and a `get` on a many-valued feature', () => {
     expect(findFeatureAnnotationProblems(pkgWith(feature('title', { set: 'this.raw = value;' })))).toEqual([]);
     expect(findFeatureAnnotationProblems(pkgWith(feature('tags', { many: true, get: 'return this._x;' })))).toEqual([]);

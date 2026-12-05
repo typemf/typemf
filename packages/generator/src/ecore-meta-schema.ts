@@ -189,12 +189,22 @@ export function buildEcoreMetaSchema() {
     owner: EClass,
     name: string,
     type: EClass | ReturnType<typeof p>,
-    opts: { many?: boolean; changeable?: boolean; volatile?: boolean; transient?: boolean; derived?: boolean } = {}
+    opts: {
+      many?: boolean;
+      changeable?: boolean;
+      volatile?: boolean;
+      transient?: boolean;
+      derived?: boolean;
+      defaultValueLiteral?: string;
+    } = {}
   ) {
     const a = new EAttributeImpl();
     a.setName(name);
     a.setEType(type);
     if (opts.many) a.setUpperBound(-1);
+    // Ecore's own defaults: an unset attribute of a dynamic object reads as its default (#51), so
+    // a file that leaves out `changeable` must read as changeable, as in Ecore.ecore.
+    if (opts.defaultValueLiteral !== undefined) a.setDefaultValueLiteral(opts.defaultValueLiteral);
     if (opts.changeable === false) a.setChangeable(false);
     if (opts.volatile) a.setVolatile(true);
     if (opts.transient) a.setTransient(true);
@@ -247,10 +257,10 @@ export function buildEcoreMetaSchema() {
   attr(eNamedElement, 'name', p('EString'));
 
   // ETypedElement
-  attr(eTypedElement, 'ordered', p('EBoolean'));
-  attr(eTypedElement, 'unique', p('EBoolean'));
+  attr(eTypedElement, 'ordered', p('EBoolean'), { defaultValueLiteral: 'true' });
+  attr(eTypedElement, 'unique', p('EBoolean'), { defaultValueLiteral: 'true' });
   attr(eTypedElement, 'lowerBound', p('EInt'));
-  attr(eTypedElement, 'upperBound', p('EInt'));
+  attr(eTypedElement, 'upperBound', p('EInt'), { defaultValueLiteral: '1' });
   attr(eTypedElement, 'many', p('EBoolean'), { changeable: false, volatile: true, transient: true, derived: true });
   attr(eTypedElement, 'required', p('EBoolean'), { changeable: false, volatile: true, transient: true, derived: true });
   const eType = ref(eTypedElement, 'eType', eClassifier, { volatile: true });
@@ -275,7 +285,7 @@ export function buildEcoreMetaSchema() {
   attr(eClassifier, 'instanceTypeName', p('EString'), { volatile: true });
 
   // EStructuralFeature
-  attr(eStructuralFeature, 'changeable', p('EBoolean'));
+  attr(eStructuralFeature, 'changeable', p('EBoolean'), { defaultValueLiteral: 'true' });
   attr(eStructuralFeature, 'volatile', p('EBoolean'));
   attr(eStructuralFeature, 'transient', p('EBoolean'));
   attr(eStructuralFeature, 'defaultValueLiteral', p('EString'));
@@ -299,7 +309,7 @@ export function buildEcoreMetaSchema() {
   // EReference
   attr(eReference, 'containment', p('EBoolean'));
   attr(eReference, 'container', p('EBoolean'), { changeable: false, volatile: true, transient: true, derived: true });
-  attr(eReference, 'resolveProxies', p('EBoolean'));
+  attr(eReference, 'resolveProxies', p('EBoolean'), { defaultValueLiteral: 'true' });
   const eOpposite = ref(eReference, 'eOpposite', eReference, {});
   ref(eReference, 'eReferenceType', eClass, { changeable: false, volatile: true, transient: true, derived: true });
   ref(eReference, 'eKeys', eAttribute, { many: true });
@@ -377,7 +387,7 @@ export function buildEcoreMetaSchema() {
   });
 
   // EDataType
-  attr(eDataType, 'serializable', p('EBoolean'));
+  attr(eDataType, 'serializable', p('EBoolean'), { defaultValueLiteral: 'true' });
 
   // EEnum
   const eLiterals = ref(eEnum, 'eLiterals', eEnumLiteral, { many: true, containment: true });

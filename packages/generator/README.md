@@ -116,6 +116,9 @@ Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/
 `body` from `http://www.eclipse.org/emf/2002/GenModel`. An operation without a body throws when
 called. A data type without a `type` uses its `instanceClassName`, otherwise its name.
 
+A many-valued feature has no setter and is unset by clearing its list, so a `set` or `unset` on
+one is an error, and nothing is generated.
+
 A custom `set` or `unset` body runs as one operation: a notification it hands over with
 `this.eAddNotification({ eventType: 'SET', … })` is delivered after the body's last change, and
 within an enclosing operation (such as an `addAll` that moves objects) with that operation's

@@ -239,13 +239,14 @@ function isReferenceFeature(feature: EStructuralFeature): feature is EReference 
 }
 
 /**
- * The JSON form of an attribute value: strings, booleans and finite numbers as they are, every
- * other value (a `bigint`, a `Date`, a byte array, ...) as the string the data type's factory
- * converts it to.
+ * The JSON form of an attribute value: strings, booleans and finite numbers other than `-0` as they
+ * are, every other value (`-0`, a `bigint`, a `Date`, a byte array, ...) as the string the data
+ * type's factory converts it to.
  */
 export function encodeAttributeValue(value: unknown, feature: EStructuralFeature): unknown {
   if (typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  // -0 goes through convertToString: JSON.stringify writes it as 0.
+  if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0)) return value;
   const eType = feature.getEType();
   return eType && isEDataType(eType) ? convertToString(eType, value) : value;
 }

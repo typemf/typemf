@@ -49,7 +49,7 @@ export interface ApplyEditRequest {
   featureId: string;
   eventType: 'SET' | 'UNSET' | 'ADD' | 'REMOVE' | 'MOVE';
   /** The new value (SET, ADD), the removed element (REMOVE) or the moved one (MOVE); absent for
-   *  UNSET. */
+   *  UNSET, and for a SET that leaves an attribute set without a value (EMF's NIL). */
   value?: WireValue;
   /** The list index: of the added, removed or replaced element, and the new index of a moved one.
    *  Absent for a single-valued feature; a REMOVE without it removes the first equal element. */

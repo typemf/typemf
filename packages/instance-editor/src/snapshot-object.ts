@@ -71,8 +71,12 @@ export function snapshotObject(obj: EObject, ids: ObjectIdMap, proxies?: ProxyRe
       }
     } else if (feature.isMany()) {
       attributes[name] = [...(value as EList<unknown>)].map((item) => encodeAttributeValue(item, feature));
-    } else {
-      attributes[name] = encodeAttributeValue(value, feature);
+    } else if (obj.eIsSet(feature)) {
+      // An unset attribute is left out, so the webview leaves it unset too: eGet gives its
+      // default (#51), and the webview's eSet of that would set an unsettable feature. One set
+      // without a value (EMF's NIL) is sent as null, which JSON keeps, so the webview's eSet(null)
+      // gives the same.
+      attributes[name] = value === undefined || value === null ? null : encodeAttributeValue(value, feature);
     }
   }
 

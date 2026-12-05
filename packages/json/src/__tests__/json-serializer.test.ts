@@ -602,13 +602,22 @@ describe('data values', () => {
     count.setName('count');
     count.setEType(ecore.getELong());
     counter.getEStructuralFeatures().add(count);
+    const label = new EAttributeImpl();
+    label.setName('label');
+    label.setEType(ecore.getEString());
+    label.setDefaultValueLiteral('none');
+    counter.getEStructuralFeatures().add(label);
+    const ratio = new EAttributeImpl();
+    ratio.setName('ratio');
+    ratio.setEType(ecore.getEDouble());
+    counter.getEStructuralFeatures().add(ratio);
     const pkg = new EPackageImpl();
     pkg.setName('counters');
     pkg.setNsURI('https://typemf.dev/samples/counters');
     pkg.setNsPrefix('cnt');
     pkg.getEClassifiers().add(counter);
     pkg.setEFactoryInstance(new DynamicEFactoryImpl());
-    return { pkg, counter, count };
+    return { pkg, counter, count, label, ratio };
   }
 
   it('round-trips an ELong beyond the range of a JavaScript number exactly', async () => {
@@ -627,6 +636,50 @@ describe('data values', () => {
     fresh.getPackageRegistry().register(pkg);
     const loaded = await fresh.getResource(uri, true);
     expect(loaded!.getContents().get(0).eGet(count)).toBe(9007199254740993n);
+  });
+
+  it('writes neither a default value nor an attribute set without a value, as EMF (#51)', async () => {
+    const { pkg, counter, count, label } = counterPackage();
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:defaults.json');
+    const resource = rs.createResource(uri);
+    const obj = createInstanceOf(counter);
+    obj.eSet(count, 0n);
+    // label has a default its type lacks, so eSet(undefined) holds "set, no value", as EMF's NIL.
+    obj.eSet(label, undefined);
+    expect(obj.eIsSet(label)).toBe(true);
+    resource.getContents().add(obj);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(Object.keys(raw.$roots[0])).toEqual(['$eClass']);
+    const fresh = newResourceSet(converter);
+    fresh.getPackageRegistry().register(pkg);
+    const loaded = (await fresh.getResource(uri, true))!.getContents().get(0);
+    expect(loaded.eGet(count)).toBe(0n);
+    expect(loaded.eIsSet(label)).toBe(false);
+    expect(loaded.eGet(label)).toBe('none');
+  });
+
+  it('round-trips -0 of an EDouble, which JSON.stringify would write as 0 (#51)', async () => {
+    const { pkg, counter, ratio } = counterPackage();
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:minus-zero.json');
+    const resource = rs.createResource(uri);
+    const obj = createInstanceOf(counter);
+    obj.eSet(ratio, -0);
+    resource.getContents().add(obj);
+    await resource.save();
+
+    const fresh = newResourceSet(converter);
+    fresh.getPackageRegistry().register(pkg);
+    const loaded = (await fresh.getResource(uri, true))!.getContents().get(0);
+    expect(loaded.eIsSet(ratio)).toBe(true);
+    expect(Object.is(loaded.eGet(ratio), -0)).toBe(true);
   });
 
   it('records an invalid value as an error, leaves the feature unset and loads the rest', async () => {

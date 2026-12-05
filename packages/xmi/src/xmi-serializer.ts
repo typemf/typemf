@@ -239,7 +239,11 @@ function writeObjectParts(
           childrenXml += `<${feature.getName()}>${escapeText(encodeAttributeValue(value, feature))}</${feature.getName()}>`;
         }
       } else {
-        attributes.push([feature.getName() as string, encodeAttributeValue(obj.eGet(feature), feature)]);
+        // A feature that is set but holds no value (EMF's NIL) is not written, as EMF's
+        // XMLSaveImpl.saveDataTypeSingle; it loads back as its default.
+        const value = obj.eGet(feature);
+        if (value === undefined || value === null) continue;
+        attributes.push([feature.getName() as string, encodeAttributeValue(value, feature)]);
       }
       continue;
     }
@@ -704,11 +708,18 @@ function completeObject(
     // instead, exactly like the href-child-element case just below.
     const refFeature = feature as EReference;
     const resolved = decodeAttributeFormReference(attr.value, refFeature, element, roots, ctx);
-    for (const r of resolved) noteSameDocumentProxy(ctx, obj, refFeature, r);
     if (refFeature.isMany()) {
+      for (const r of resolved) noteSameDocumentProxy(ctx, obj, refFeature, r);
       for (const r of resolved) addReference(refFeature, r);
-    } else if (resolved.length > 0 && !holdsTargetOf(obj, refFeature, resolved[0]!, ctx, roots)) {
-      obj.eSet(refFeature, resolved[0]);
+    } else {
+      // Of several tokens the last wins, as EMF's XMLHandler.setValueFromId, which sets each in
+      // turn. (EMF defers a forward token to the end of the document, so for a forward token
+      // followed by a backward one it keeps the forward one; TypeMF keeps the last.)
+      const last = resolved.at(-1);
+      if (last !== undefined) {
+        noteSameDocumentProxy(ctx, obj, refFeature, last);
+        if (!holdsTargetOf(obj, refFeature, last, ctx, roots)) obj.eSet(refFeature, last);
+      }
     }
   }
 

@@ -84,6 +84,28 @@ describe('snapshotObject', () => {
     expect(snapshot.attributes.pageCount).toBe(412);
   });
 
+  it('leaves out single-valued attributes that are not set, so the webview keeps them unset (#51)', () => {
+    const { bookClass, titleAttr, pageCountAttr } = buildFixture();
+    const editionAttr = new EAttributeImpl();
+    editionAttr.setName('edition');
+    editionAttr.setEType(pageCountAttr.getEType()!);
+    editionAttr.setUnsettable(true);
+    editionAttr.setFeatureID(2);
+    bookClass.getEStructuralFeatures().add(editionAttr);
+    const book = createInstanceOf(bookClass);
+    // eGet of an unset EInt gives its default, 0, which the webview's eSet would make set.
+    expect(book.eGet(pageCountAttr)).toBe(0);
+
+    const unset = snapshotObject(book, new ObjectIdMap());
+    expect(Object.keys(unset.attributes)).toEqual([]);
+
+    book.eSet(titleAttr, 'Dune');
+    book.eSet(pageCountAttr, 0);
+    book.eSet(editionAttr, 0);
+    const set = snapshotObject(book, new ObjectIdMap());
+    expect(set.attributes).toEqual({ title: 'Dune', edition: 0 });
+  });
+
   it('encodes references as ids, also for containment', () => {
     const { libraryClass, booksRef, bookClass, titleAttr } = buildFixture();
     const library = createInstanceOf(libraryClass);

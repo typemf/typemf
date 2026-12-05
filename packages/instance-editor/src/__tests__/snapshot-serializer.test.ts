@@ -117,6 +117,38 @@ describe('SnapshotSerializer', () => {
     expect(reconstructed.eGet(reconstructedTitleFeature)).toBe('Dune');
   });
 
+  it('leaves an unset attribute unset and one set without a value set, as on the host (#51)', async () => {
+    const { bookClass, titleAttr } = buildFixture();
+    const labelAttr = new EAttributeImpl();
+    labelAttr.setName('label');
+    labelAttr.setEType(EcorePackageImpl.eINSTANCE.getEString());
+    labelAttr.setDefaultValueLiteral('none');
+    labelAttr.setFeatureID(1);
+    bookClass.getEStructuralFeatures().add(labelAttr);
+    const book = createInstanceOf(bookClass);
+    // label has a default its type lacks, so eSet(undefined) holds "set, no value", as EMF's NIL.
+    book.eSet(labelAttr, undefined);
+    expect(book.eIsSet(labelAttr)).toBe(true);
+
+    const hostIds = new ObjectIdMap();
+    const converter = new FakeHostUriConverter();
+    for (const obj of [book, bookClass, titleAttr, labelAttr]) {
+      converter.set(hostIds.idFor(obj), encodeSnapshot(snapshotObject(obj, hostIds)));
+    }
+    const webviewResourceSet = new ResourceSetImpl();
+    registerHostProtocol(webviewResourceSet.getResourceFactoryRegistry(), new WebviewObjectRegistry());
+    webviewResourceSet.getUriConverterRegistry().register(converter);
+
+    const resource = await webviewResourceSet.getResource(uriForId(hostIds.idFor(book)), true);
+    const reconstructed = resource!.getContents().get(0);
+    const title = reconstructed.eClass().getEStructuralFeature('title')!;
+    const label = reconstructed.eClass().getEStructuralFeature('label')!;
+    expect(reconstructed.eIsSet(title)).toBe(false);
+    expect(reconstructed.eGet(title)).toBeUndefined();
+    expect(reconstructed.eIsSet(label)).toBe(true);
+    expect(reconstructed.eGet(label)).toBeUndefined();
+  });
+
   it('reconstructs references as unresolved proxies', async () => {
     const { bookClass, libraryClass, titleAttr, booksRef } = buildFixture();
     const library = createInstanceOf(libraryClass);

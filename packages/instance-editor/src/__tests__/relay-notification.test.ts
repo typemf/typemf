@@ -141,7 +141,10 @@ describe('relayNotification', () => {
     }
   });
 
-  it('relays a SET of an attribute to undefined as an UNSET', () => {
+  // EditRelay sends a SET that leaves the attribute unset as UNSET; one that reaches
+  // relayNotification left it set without a value (EMF's NIL, #51), and the host replays it as
+  // eSet(feature, undefined).
+  it('relays a SET of an attribute to undefined as a SET without a value', () => {
     const { bookClass, titleAttr } = buildFixture();
     const registry = new WebviewObjectRegistry();
     registry.record(bookClass, 'host-class-1');
@@ -150,7 +153,7 @@ describe('relayNotification', () => {
     const notification = setNotification({ notifier: bookClass, feature: titleAttr, oldValue: 'Dune' });
     const request = expectRequest(relayNotification(notification, registry, 'r8'));
 
-    expect(request.eventType).toBe('UNSET');
+    expect(request.eventType).toBe('SET');
     expect(request.value).toBeUndefined();
   });
 

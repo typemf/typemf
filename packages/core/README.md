@@ -8,6 +8,9 @@ The Ecore metamodel and runtime of TypeMF, the TypeScript port of the
 - `EObject` with reflective access (`eGet`, `eSet`, `eIsSet`, `eUnset`), containment
   (`eContainer`, `eContents`, `eAllContents`) and change notifications (`onDidChange`).
 - Dynamic objects: `DynamicEFactoryImpl` creates instances of any `EClass` without generated code.
+  As in EMF, an unset attribute reads as its default value, and one that is not `unsettable`
+  counts as set only while it holds a value other than its default. An ID attribute that holds
+  its default (`code = 0`) therefore gives the object no ID, as `EcoreUtil.getID` in EMF.
 - Resources: `ResourceSet`, `Resource`, `URI`, proxies for cross-document references, and the
   registries for packages, resource factories and URI converters.
 
@@ -98,8 +101,14 @@ its target's current location. `resolveAll` returns the proxies it could not rep
   `eUnset()`, also when empty, and saves the empty list (an attribute `tags` as `tags=""`).
 - `unsettable` single-valued features of generated classes have no set state either: for a
   primitive-typed feature, `eIsSet` compares the value with the default, so `eSet` of the default
-  leaves the feature unset (EMF: set). Dynamic objects count a feature as set while it holds a
-  value, so there `eSet` of the default sets it, as in EMF.
+  leaves the feature unset (EMF: set). Dynamic objects keep an `unsettable` feature set once set,
+  also to its default, as EMF, but `eSet(feature, undefined)` unsets it, where EMF keeps it set
+  without a value and saves it as `xsi:nil="true"`; TypeMF neither writes nor reads `xsi:nil`.
+- Generated classes return the default value only for primitive types: an unset `EString`, enum
+  or other attribute reads as `undefined`, also with a `defaultValueLiteral`, where dynamic
+  objects and EMF return the default. `EChar` has no default value (EMF: `'\u0000'`).
+- A feature inserted into a class before others, after dynamic objects of the class exist,
+  shifts the values those objects hold, as in EMF; a feature appended to the class works.
 - `EList` has no `addAll(index, items)` and no `retainAll`. `removeAll` with an object that a
   proxy in the list was resolved to leaves the proxy in place.
 - Resources have no listeners: adding to or removing from `getContents()` notifies nothing.

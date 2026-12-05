@@ -158,34 +158,38 @@ describe('EditRelay: eUnset in the webview reaches the host as UNSET (#102)', ()
     expect(b.host.eGet(c.feature(b.host, 'reviewer'))).toBeUndefined();
   });
 
-  it('of an EInt attribute that explicitly holds its default 0: UNSET, and the host object is unset', async () => {
+  // eSet of the default (0, 'none') leaves a dynamic attribute unset, as EMF (#51), so there is
+  // nothing to unset, and both sides stay unset.
+  it('of an EInt attribute set to its default 0 sends nothing, and both objects stay unset', async () => {
     const c = connect();
     const b = c.make('Book');
     c.both(b, 'count', 0);
     c.attach();
     b.web.eUnset(c.feature(b.web, 'count'));
-    expect((await c.relayed()).map((r) => r.eventType)).toEqual(['UNSET']);
+    expect(await c.relayed()).toEqual([]);
     expect(b.host.eIsSet(c.feature(b.host, 'count'))).toBe(false);
+    expect(b.web.eIsSet(c.feature(b.web, 'count'))).toBe(false);
   });
 
-  it("of an attribute that explicitly holds its default literal 'none': UNSET, and the host object is unset", async () => {
+  it("of an attribute set to its default literal 'none' sends nothing, and both objects stay unset", async () => {
     const c = connect();
     const b = c.make('Book');
     c.both(b, 'label', 'none');
     c.attach();
     b.web.eUnset(c.feature(b.web, 'label'));
-    expect((await c.relayed()).map((r) => r.eventType)).toEqual(['UNSET']);
+    expect(await c.relayed()).toEqual([]);
     expect(b.host.eIsSet(c.feature(b.host, 'label'))).toBe(false);
   });
 
-  it('an explicit eSet of the default on a dynamic object stays a SET', async () => {
+  it('eSet of the default on a dynamic object unsets it, and reaches the host as UNSET (#51)', async () => {
     const c = connect();
     const b = c.make('Book');
     c.both(b, 'count', 5);
     c.attach();
     b.web.eSet(c.feature(b.web, 'count'), 0);
-    expect((await c.relayed()).map((r) => r.eventType)).toEqual(['SET']);
-    expect(b.host.eIsSet(c.feature(b.host, 'count'))).toBe(true);
+    expect((await c.relayed()).map((r) => r.eventType)).toEqual(['UNSET']);
+    expect(b.host.eIsSet(c.feature(b.host, 'count'))).toBe(false);
+    expect(b.host.eGet(c.feature(b.host, 'count'))).toBe(0);
   });
 });
 
@@ -213,10 +217,21 @@ describe('EditRelay: a touch SET is not relayed (#102, Q-102-16 a)', () => {
     const received: string[] = [];
     b.web.onDidChange((n) => received.push(`${n.eventType} ${String(n.wasSet)}`));
     b.web.eSet(c.feature(b.web, 'count'), undefined);
-    b.web.eSet(c.feature(b.web, 'label'), undefined);
     b.web.eSet(c.feature(b.web, 'reviewer'), undefined);
-    expect(received).toEqual(['SET false', 'SET false', 'SET false']);
+    expect(received).toEqual(['SET false', 'SET false']);
     expect(await c.relayed()).toEqual([]);
+  });
+
+  // 'label' has a default its type lacks: eSet(label, undefined) keeps it set without a value, as
+  // EMF's NIL (#51), so it is a change, and the host ends in the same state.
+  it('eSet(f, undefined) of an attribute with a default of its own reaches the host as SET (#51)', async () => {
+    const c = connect();
+    const b = c.make('Book');
+    c.attach();
+    b.web.eSet(c.feature(b.web, 'label'), undefined);
+    expect((await c.relayed()).map((r) => r.eventType)).toEqual(['SET']);
+    expect(b.host.eIsSet(c.feature(b.host, 'label'))).toBe(true);
+    expect(b.host.eGet(c.feature(b.host, 'label'))).toBeUndefined();
   });
 
   it('eUnset of an already unset attribute with a default sends nothing to the host', async () => {

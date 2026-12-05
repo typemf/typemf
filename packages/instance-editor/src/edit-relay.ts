@@ -183,9 +183,10 @@ export class EditRelay {
    * and still is (`eSet(f, undefined)` or `eUnset` of an unset feature, whose `SET` names the
    * default as `newValue`): nothing stored changed. Any other
    * `SET` of a single-valued feature that leaves it unset becomes an `UNSET`, which the host
-   * replays as `eUnset`: `eUnset` notifies a `SET` to the feature's default value, as EMF, and a
-   * dynamic object would keep that value as set; this holds also when the feature held its
-   * default before, so the `SET` has the same old and new value but changed the set state.
+   * replays as `eUnset`: `eUnset` notifies a `SET` to the feature's default value, as EMF, and
+   * replaying it as an `eSet` of that value would leave an `unsettable` feature set. An
+   * `unsettable` feature that held its default and is unset now gives a `SET` with the same old and
+   * new value that changed the set state, so it is replayed too.
    */
   private static asSingleEdits(obj: EObject, notification: Notification): Notification[] {
     const feature = notification.feature;
