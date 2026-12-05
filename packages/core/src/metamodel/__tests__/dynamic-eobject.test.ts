@@ -125,15 +125,15 @@ describe('DynamicEObjectImpl / DynamicEFactoryImpl', () => {
     expect(tag.eContainer()).toBeUndefined();
   });
 
-  it('eSet(f, eGet(f)) on a many-valued feature keeps its contents', () => {
+  it('eSet(f, eGet(f)) on a many-valued feature empties it, as EMF (#102)', () => {
     const { libraryClass, bookClass, booksRef } = buildSampleMetamodel();
     const library = createInstanceOf(libraryClass);
     const book = createInstanceOf(bookClass);
     (library.eGet(booksRef) as { add(item: unknown): void }).add(book);
 
     library.eSet(booksRef, library.eGet(booksRef));
-    expect(library.eContents().toArray()).toEqual([book]);
-    expect(book.eContainer()).toBe(library);
+    expect(library.eContents().toArray()).toEqual([]);
+    expect(book.eContainer()).toBeUndefined();
   });
 
   it('maintains containment bookkeeping for a single-valued containment feature via eSet', () => {

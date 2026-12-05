@@ -109,12 +109,18 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 | `https://typemf.dev/generator`         | `documentation`                 | any element        | TSDoc comment                                     |
 | `https://typemf.dev/generator`         | `body`                          | operation          | TypeScript method body                            |
 | `https://typemf.dev/generator`         | `type`                          | data type          | TypeScript type the data type maps to             |
-| `https://typemf.dev/generator/feature` | `get`, `set`                    | structural feature | custom getter/setter body                         |
+| `https://typemf.dev/generator/feature` | `get`, `set`, `unset`           | structural feature | custom getter, setter and `eUnset` body           |
 | `https://typemf.dev/generator/import`  | `type`, `from`, `internal-from` | data type          | symbol to import and the module to import it from |
 
 Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/emf/2002/Ecore`,
 `body` from `http://www.eclipse.org/emf/2002/GenModel`. An operation without a body throws when
 called. A data type without a `type` uses its `instanceClassName`, otherwise its name.
+
+A custom `set` or `unset` body runs as one operation: a notification it hands over with
+`this.eAddNotification({ eventType: 'SET', … })` is delivered after the body's last change, and
+within an enclosing operation (such as an `addAll` that moves objects) with that operation's
+other notifications, after its last change. `this.eNotify(…)` delivers at once, even in the middle
+of an operation.
 
 ## API
 

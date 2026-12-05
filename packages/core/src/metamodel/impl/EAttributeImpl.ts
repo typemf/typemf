@@ -1,4 +1,5 @@
 import { BasicEList } from './BasicEList.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { EStructuralFeatureImpl } from './EStructuralFeatureImpl.js';
 import { getEcorePackageRef } from './EcorePackageRef.js';
 import { EAttribute } from '../types/EAttribute.js';
@@ -44,12 +45,13 @@ export class EAttributeImpl extends EStructuralFeatureImpl implements EAttribute
     switch (feature.getFeatureID()) {
       case 18: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -108,31 +110,37 @@ export class EAttributeImpl extends EStructuralFeatureImpl implements EAttribute
         const oldValue = this._iD;
         this._iD = false;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
       case 19: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eAttributeType;
-        this._eAttributeType = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eAttributeType;
+          this._eAttributeType = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }

@@ -33,7 +33,9 @@ export type WireValue = { ref: string } | { primitive: unknown };
 /**
  * Sent by the webview - one real, already-happened local edit (an EObject.onDidChange
  * Notification, relayed), asking the host to replay the equivalent operation on the real object.
- * Mirrors Notification's own shape: only the event types the webview's edits fire are represented.
+ * Mirrors Notification's own shape: only the event types the relay sends are represented
+ * (SET, UNSET, ADD, REMOVE, MOVE; an ADD_MANY or REMOVE_MANY is sent element by element as ADDs
+ * or REMOVEs, see expandManyNotification).
  *
  * A change of a list entry (REMOVE, MOVE, and SET with a position) names the entry by its
  * position and the value the webview found there; the host applies it at that position only if

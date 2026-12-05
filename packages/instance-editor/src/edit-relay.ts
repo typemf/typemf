@@ -1,4 +1,5 @@
-import { Disposable, EObject, Notification } from '@typemf/core';
+import { Disposable, EList, EObject, Notification } from '@typemf/core';
+import { expandManyNotification } from './expand-many-notification.js';
 import {
   CreateChildRequest,
   EditRelayFailedMessage,
@@ -66,7 +67,7 @@ export class EditRelay {
    * is complete. A change to a reference with an opposite notifies both ends, the other end first,
    * so only once the whole change has notified can findOtherEndNotifications tell which end to
    * relay. Suppressed notifications are queued too, but never sent: their other ends must not be
-   * relayed either.
+   * relayed either. The queue holds single-element edits (see asSingleEdits).
    */
   private queued: Array<{ notification: Notification; registry: WebviewObjectRegistry; suppressed: boolean }> = [];
 
@@ -164,9 +165,43 @@ export class EditRelay {
       // See suppressed's own reasoning - checked (and cleared) first, before anything else, for
       // every single notification this object fires, not just ones from createChild's own flow.
       const suppressed = this.suppressed.delete(obj);
+      const edits = EditRelay.asSingleEdits(obj, notification);
+      if (edits.length === 0) return;
       if (this.queued.length === 0) queueMicrotask(() => this.relayQueued());
-      this.queued.push({ notification, registry, suppressed });
+      for (const edit of edits) this.queued.push({ notification: edit, registry, suppressed });
     });
+  }
+
+  /**
+   * The edits `notification` of `obj` stands for, read when it is delivered, right after the
+   * operation that caused it: an `ADD_MANY` or `REMOVE_MANY` becomes one `ADD` or `REMOVE` per
+   * element (see expandManyNotification), whose added elements are at the end of the list now.
+   * A `SET` of a single-valued feature that changed nothing is no edit: the host is not asked to
+   * replay it, which would mark the document as changed and add an undo step. That is a `SET` with
+   * the same old and new value whose feature was set before exactly when it is set now (`eSet` of
+   * the value it already has, which notifies as in EMF), and a `SET` of a feature that was unset
+   * and still is (`eSet(f, undefined)` or `eUnset` of an unset feature, whose `SET` names the
+   * default as `newValue`): nothing stored changed. Any other
+   * `SET` of a single-valued feature that leaves it unset becomes an `UNSET`, which the host
+   * replays as `eUnset`: `eUnset` notifies a `SET` to the feature's default value, as EMF, and a
+   * dynamic object would keep that value as set; this holds also when the feature held its
+   * default before, so the `SET` has the same old and new value but changed the set state.
+   */
+  private static asSingleEdits(obj: EObject, notification: Notification): Notification[] {
+    const feature = notification.feature;
+    if (!feature) return [notification];
+    if (notification.eventType === 'ADD_MANY' || notification.eventType === 'REMOVE_MANY') {
+      return expandManyNotification(notification, obj.eGet(feature) as EList<unknown>);
+    }
+    if (notification.eventType !== 'SET' || feature.isMany()) return [notification];
+    const isSet = obj.eIsSet(feature);
+    if (notification.position === undefined) {
+      const touch = Object.is(notification.oldValue, notification.newValue) && notification.wasSet === isSet;
+      const stillUnset = !notification.wasSet && !isSet;
+      if (touch || stillUnset) return [];
+    }
+    if (!isSet) return [{ ...notification, eventType: 'UNSET', newValue: undefined }];
+    return [notification];
   }
 
   /** Relays the queued notifications, except suppressed ones and the other ends of changes. */

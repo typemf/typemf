@@ -18,6 +18,7 @@ import { generate } from '../generate.js';
 import {
   featureGetter,
   featureSetter,
+  featureUnsetter,
   findFeatureAnnotationProblems,
   isReadOnlyFeature,
 } from '../typescript-filters.js';
@@ -29,7 +30,7 @@ const FEATURE = 'https://typemf.dev/generator/feature';
 const IMPORT = 'https://typemf.dev/generator/import';
 
 function annotate(target: EStructuralFeature, source: string, details: Record<string, string>): void {
-  // `get` and `set` must be details of the same annotation.
+  // `get`, `set` and `unset` must be details of the same annotation.
   const existing = [...target.getEAnnotations()].find((a) => a.getSource() === source);
   const a = existing ?? new EAnnotationImpl();
   a.setSource(source);
@@ -39,35 +40,42 @@ function annotate(target: EStructuralFeature, source: string, details: Record<st
 
 const str = annotatedDataType('EString', 'string');
 
-function feature(name: string, opts: { many?: boolean; get?: string; set?: string } = {}): EAttributeImpl {
+function feature(
+  name: string,
+  opts: { many?: boolean; get?: string; set?: string; unset?: string } = {}
+): EAttributeImpl {
   const f = new EAttributeImpl();
   f.setName(name);
   f.setEType(str);
   if (opts.many) f.setUpperBound(-1);
   if (opts.get !== undefined) annotate(f, FEATURE, { get: opts.get });
   if (opts.set !== undefined) annotate(f, FEATURE, { set: opts.set });
+  if (opts.unset !== undefined) annotate(f, FEATURE, { unset: opts.unset });
   return f;
 }
 
-describe('featureGetter / featureSetter: reading the annotation', () => {
-  it('reads `get` and `set` from the https://typemf.dev/generator/feature source', () => {
-    const f = feature('x', { get: 'return 1;', set: 'this.raw = value;' });
+describe('featureGetter / featureSetter / featureUnsetter: reading the annotation', () => {
+  it('reads `get`, `set` and `unset` from the https://typemf.dev/generator/feature source', () => {
+    const f = feature('x', { get: 'return 1;', set: 'this.raw = value;', unset: 'this.setX(undefined);' });
     expect(featureGetter(f)).toBe('return 1;');
     expect(featureSetter(f)).toBe('this.raw = value;');
+    expect(featureUnsetter(f)).toBe('this.setX(undefined);');
   });
 
   it('an empty value counts as absent', () => {
-    const f = feature('x', { get: '' });
+    const f = feature('x', { get: '', unset: '' });
     expect(featureGetter(f)).toBeUndefined();
+    expect(featureUnsetter(f)).toBeUndefined();
   });
 
-  it('ignores `get` and `set` in other annotation sources', () => {
+  it('ignores `get`, `set` and `unset` in other annotation sources', () => {
     const f = new EAttributeImpl();
     f.setName('x');
-    annotate(f, GENERATOR, { get: 'ignored', set: 'ignored' });
-    annotate(f, 'http://www.eclipse.org/emf/2002/GenModel', { get: 'ignored', set: 'ignored' });
+    annotate(f, GENERATOR, { get: 'ignored', set: 'ignored', unset: 'ignored' });
+    annotate(f, 'http://www.eclipse.org/emf/2002/GenModel', { get: 'ignored', set: 'ignored', unset: 'ignored' });
     expect(featureGetter(f)).toBeUndefined();
     expect(featureSetter(f)).toBeUndefined();
+    expect(featureUnsetter(f)).toBeUndefined();
   });
 
   it('isReadOnlyFeature is true only for a getter without a setter', () => {
@@ -100,6 +108,18 @@ describe('findFeatureAnnotationProblems', () => {
     expect(problems[0]).toMatch(/C\.tags.*set.*many-valued/);
   });
 
+  it('reports an `unset` on a many-valued feature', () => {
+    const problems = findFeatureAnnotationProblems(pkgWith(feature('tags', { many: true, unset: 'this.raw = [];' })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/C\.tags.*unset.*many-valued/);
+  });
+
+  it('accepts an `unset` on a single-valued feature', () => {
+    expect(findFeatureAnnotationProblems(pkgWith(feature('title', { unset: 'this.setTitle(undefined);' })))).toEqual(
+      []
+    );
+  });
+
   it('accepts a `set` on a single-valued and a `get` on a many-valued feature', () => {
     expect(findFeatureAnnotationProblems(pkgWith(feature('title', { set: 'this.raw = value;' })))).toEqual([]);
     expect(findFeatureAnnotationProblems(pkgWith(feature('tags', { many: true, get: 'return this._x;' })))).toEqual([]);
@@ -112,6 +132,10 @@ const GET = (body: string) =>
   `<eAnnotations source="${FEATURE}"><details key="get" value="${xmlEscape(body)}"/></eAnnotations>`;
 const GET_SET = (get: string, set: string) =>
   `<eAnnotations source="${FEATURE}"><details key="get" value="${xmlEscape(get)}"/><details key="set" value="${xmlEscape(set)}"/></eAnnotations>`;
+const GET_SET_UNSET = (get: string, set: string, unset: string) =>
+  `<eAnnotations source="${FEATURE}"><details key="get" value="${xmlEscape(get)}"/><details key="set" value="${xmlEscape(set)}"/><details key="unset" value="${xmlEscape(unset)}"/></eAnnotations>`;
+const UNSET = (body: string) =>
+  `<eAnnotations source="${FEATURE}"><details key="unset" value="${xmlEscape(body)}"/></eAnnotations>`;
 const IMP = (type: string, from: string) =>
   `<eAnnotations source="${IMPORT}"><details key="type" value="${type}"/><details key="internal-from" value="${from}"/></eAnnotations>`;
 
@@ -180,9 +204,39 @@ describe('generated code for custom getters and setters', () => {
     const iface = content('types/Box.ts');
     const impl = content('impl/BoxImpl.ts');
     expect(iface).toContain('setShout(value: string | undefined): void;');
-    expect(impl).toContain("this.setRaw((value ?? '').toLowerCase());");
+    // One operation: its notifications are delivered after the body's last change.
+    expect(impl).toMatch(
+      /setShout\(value: string \| undefined\): void \{\s*EObjectImpl\.eRunInChain\(\(\) => \{\s*this\.setRaw\(\(value \?\? ''\)\.toLowerCase\(\)\);\s*\}\);\s*\}/
+    );
+    expect(impl).toMatch(/import \{[^}]*\bEObjectImpl\b[^}]*\} from '@typemf\/core';/);
     expect(impl).toMatch(/case \d+: \{\s*this\.setShout\(value as string \| undefined\);\s*return;\s*\}/);
     expect(impl).toMatch(/case \d+: return this\.getShout\(\) !== undefined;/);
+  });
+
+  it('a field-backed feature with unset: eUnset runs the body instead of the default', async () => {
+    const xml = model(`
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="plain" eType="#//EString" unsettable="true">${UNSET('this.setPlain(undefined);')}</eStructuralFeatures>`);
+    const { content } = await generated(xml);
+    const impl = content('impl/BoxImpl.ts');
+    const eUnsetBlock = impl.slice(impl.indexOf('eUnset(feature'));
+    expect(eUnsetBlock).toMatch(
+      /case \d+: \{\s*EObjectImpl\.eRunInChain\(\(\) => \{\s*this\.setPlain\(undefined\);\s*\}\);\s*return;\s*\}/
+    );
+    expect(eUnsetBlock).not.toContain('UNSET');
+    expect(impl).toContain('private _plain: string | undefined;');
+  });
+
+  it('single-valued with get, set and unset: eUnset runs the body', async () => {
+    const xml = model(`
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="raw" eType="#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="shout" eType="#//EString">${GET_SET_UNSET('return this.getRaw();', "this.setRaw((value ?? '').toLowerCase());", 'this.setRaw(undefined);')}</eStructuralFeatures>`);
+    const { content } = await generated(xml);
+    const impl = content('impl/BoxImpl.ts');
+    expect(impl).not.toMatch(/_shout\b/);
+    const eUnsetBlock = impl.slice(impl.indexOf('eUnset(feature'));
+    expect(eUnsetBlock).toMatch(
+      /case \d+: \{\s*EObjectImpl\.eRunInChain\(\(\) => \{\s*this\.setRaw\(undefined\);\s*\}\);\s*return;\s*\}/
+    );
   });
 
   it('many-valued with get: a cache instead of a field; eIsSet uses size()', async () => {
@@ -229,7 +283,7 @@ describe('generated code for custom getters and setters', () => {
     const xml = model(`
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="raw" eType="#//EString" upperBound="-1"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="count" eType="#//EInt">${GET('return this.getRaw().size();')}</eStructuralFeatures>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="label" eType="#//EString">${GET_SET('return this.getRaw2();', "this.setRaw2((value ?? '').trim());")}</eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="label" eType="#//EString">${GET_SET_UNSET('return this.getRaw2();', "if (value === 'skip') return;\nthis.setRaw2((value ?? '').trim());", "this.setRaw2('unset');")}</eStructuralFeatures>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="raw2" eType="#//EString"/>`);
     const { files } = await generated(xml);
 
@@ -282,5 +336,9 @@ describe('generated code for custom getters and setters', () => {
     box.setLabel('  Hello  ');
     expect(box.getLabel()).toBe('Hello');
     expect(box.getRaw2()).toBe('Hello');
+    box.setLabel('skip');
+    expect(box.getRaw2()).toBe('Hello');
+    box.eUnset(box.eClass().getEStructuralFeature('label'));
+    expect(box.getRaw2()).toBe('unset');
   });
 });

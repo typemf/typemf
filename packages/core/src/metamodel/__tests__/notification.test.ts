@@ -50,7 +50,7 @@ describe('EObject.onDidChange', () => {
     expect(n.wasSet).toBe(true);
   });
 
-  it('does not fire when the new value equals the old value', () => {
+  it('fires a touch SET when the new value equals the old value, as EMF (#102)', () => {
     const { bookClass, titleAttr } = buildSampleMetamodel();
     const book = createInstanceOf(bookClass);
     book.eSet(titleAttr, 'Dune');
@@ -59,10 +59,11 @@ describe('EObject.onDidChange', () => {
 
     book.eSet(titleAttr, 'Dune');
 
-    expect(received).toHaveLength(0);
+    expect(received).toHaveLength(1);
+    expect(received[0]!).toMatchObject({ eventType: 'SET', oldValue: 'Dune', newValue: 'Dune', wasSet: true });
   });
 
-  it('fires an UNSET notification on eUnset, carrying the old value', () => {
+  it('fires a SET to the default on eUnset of a feature that is not unsettable, as EMF (#102)', () => {
     const { bookClass, titleAttr } = buildSampleMetamodel();
     const book = createInstanceOf(bookClass);
     book.eSet(titleAttr, 'Dune');
@@ -73,7 +74,7 @@ describe('EObject.onDidChange', () => {
 
     expect(received).toHaveLength(1);
     const n = received[0]!;
-    expect(n.eventType).toBe('UNSET');
+    expect(n.eventType).toBe('SET');
     expect(n.oldValue).toBe('Dune');
     expect(n.newValue).toBeUndefined();
     expect(n.wasSet).toBe(true);
@@ -136,15 +137,17 @@ describe('EObject.onDidChange', () => {
       expect(wasSetOf(received)).toEqual(['ADD false', 'ADD false']);
     });
 
-    it('addAll into an empty list notifies its first ADD with wasSet false, the next true', () => {
+    it('addAll into an empty list notifies ADD_MANY with wasSet false, into a non-empty one true (#102)', () => {
       const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
       const library = createInstanceOf(libraryClass);
+      const books = library.eGet(booksRef) as EList<EObject>;
       const received: Notification[] = [];
       library.onDidChange((n) => received.push(n));
 
-      (library.eGet(booksRef) as EList<EObject>).addAll([createInstanceOf(bookClass), createInstanceOf(bookClass)]);
+      books.addAll([createInstanceOf(bookClass), createInstanceOf(bookClass)]);
+      books.addAll([createInstanceOf(bookClass), createInstanceOf(bookClass)]);
 
-      expect(wasSetOf(received)).toEqual(['ADD false', 'ADD true']);
+      expect(wasSetOf(received)).toEqual(['ADD_MANY false', 'ADD_MANY true']);
     });
 
     it('addAt into a non-empty list notifies wasSet true', () => {
@@ -174,7 +177,7 @@ describe('EObject.onDidChange', () => {
       expect(wasSetOf(received)).toEqual(['REMOVE true', 'ADD false']);
     });
 
-    it('eSet of a many-valued feature notifies its first ADD with wasSet false', () => {
+    it('eSet of a many-valued feature notifies its ADD_MANY with wasSet false', () => {
       const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
       const library = createInstanceOf(libraryClass);
       (library.eGet(booksRef) as EList<EObject>).add(createInstanceOf(bookClass));
@@ -183,7 +186,7 @@ describe('EObject.onDidChange', () => {
 
       library.eSet(booksRef, [createInstanceOf(bookClass), createInstanceOf(bookClass)]);
 
-      expect(wasSetOf(received)).toEqual(['REMOVE true', 'ADD false', 'ADD true']);
+      expect(wasSetOf(received)).toEqual(['REMOVE true', 'ADD_MANY false']);
     });
 
     it('a generated list notifies wasSet false for its first ADD', () => {
@@ -272,7 +275,7 @@ describe('EObject.onDidChange on metamodel objects', () => {
     expect(received[0]!.wasSet).toBe(false);
   });
 
-  it('eUnset fires UNSET', () => {
+  it('eUnset of a feature that is not unsettable fires SET to the default, as EMF (#102)', () => {
     const pkg = new EPackageImpl();
     pkg.setNsURI('https://example.com/x');
     const nsURIFeature = pkg.eClass().getEStructuralFeature('nsURI')!;
@@ -282,8 +285,9 @@ describe('EObject.onDidChange on metamodel objects', () => {
     pkg.eUnset(nsURIFeature);
 
     expect(received).toHaveLength(1);
-    expect(received[0]!.eventType).toBe('UNSET');
+    expect(received[0]!.eventType).toBe('SET');
     expect(received[0]!.oldValue).toBe('https://example.com/x');
+    expect(received[0]!.newValue).toBeUndefined();
     expect(received[0]!.wasSet).toBe(true);
   });
 

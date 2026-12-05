@@ -2,6 +2,7 @@ import { EList } from '../metamodel/types/EList.js';
 import { EObject } from '../metamodel/types/EObject.js';
 import { BasicEList } from '../metamodel/impl/BasicEList.js';
 import { EObjectImpl } from '../metamodel/impl/EObjectImpl.js';
+import { runInNotificationChain } from '../metamodel/impl/NotificationChain.js';
 import { Diagnostic } from './diagnostic.js';
 import { EObjectSerializer } from './serializer.js';
 import { Resource } from './resource.js';
@@ -23,12 +24,16 @@ class ResourceContentsList extends BasicEList<EObject> {
     super();
   }
 
+  // Taking an object from its container notifies the container and the object: each change runs
+  // as one operation (see runInNotificationChain), whose notifications come after its last change.
   override add(item: EObject): boolean {
-    if (this.contains(item)) return false;
-    this.detachFromCurrentOwner(item);
-    super.add(item);
-    associateRoot(item, this.owningResource);
-    return true;
+    return runInNotificationChain(() => {
+      if (this.contains(item)) return false;
+      this.detachFromCurrentOwner(item);
+      super.add(item);
+      associateRoot(item, this.owningResource);
+      return true;
+    });
   }
 
   override addUnique(item: EObject): void {
@@ -40,20 +45,24 @@ class ResourceContentsList extends BasicEList<EObject> {
       throw new RangeError(`EList index ${index} out of bounds (size ${this.size()})`);
     }
     if (this.contains(item)) throw new Error("The 'no duplicates' constraint is violated");
-    this.detachFromCurrentOwner(item);
-    super.addAt(index, item);
-    associateRoot(item, this.owningResource);
+    runInNotificationChain(() => {
+      this.detachFromCurrentOwner(item);
+      super.addAt(index, item);
+      associateRoot(item, this.owningResource);
+    });
   }
 
   override set(index: number, item: EObject): EObject {
     const old = this.get(index);
     if (item === old) return super.set(index, item);
     if (this.contains(item)) throw new Error("The 'no duplicates' constraint is violated");
-    this.detachFromCurrentOwner(item);
-    super.set(index, item);
-    dissociateRoot(old);
-    associateRoot(item, this.owningResource);
-    return old;
+    return runInNotificationChain(() => {
+      this.detachFromCurrentOwner(item);
+      super.set(index, item);
+      dissociateRoot(old);
+      associateRoot(item, this.owningResource);
+      return old;
+    });
   }
 
   private detachFromCurrentOwner(item: EObject): void {
@@ -69,9 +78,13 @@ class ResourceContentsList extends BasicEList<EObject> {
   }
 
   override addAll(items: Iterable<EObject>): boolean {
-    let changed = false;
-    for (const item of items) changed = this.add(item) || changed;
-    return changed;
+    // Copied first: `items` may be the live list of a container that adding takes them from.
+    const copy = [...items];
+    return runInNotificationChain(() => {
+      let changed = false;
+      for (const item of copy) changed = this.add(item) || changed;
+      return changed;
+    });
   }
 
   override remove(item: EObject): boolean {
@@ -84,6 +97,15 @@ class ResourceContentsList extends BasicEList<EObject> {
     const item = super.removeAt(index);
     dissociateRoot(item);
     return item;
+  }
+
+  override removeAll(items: Iterable<EObject>): boolean {
+    const before = this.toArray();
+    const removed = super.removeAll(items);
+    for (const item of before) {
+      if (!this.contains(item)) dissociateRoot(item);
+    }
+    return removed;
   }
 
   override clear(): void {

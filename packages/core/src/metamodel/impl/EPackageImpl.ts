@@ -1,5 +1,6 @@
 import { BasicEList } from './BasicEList.js';
 import { ENamedElementImpl } from './ENamedElementImpl.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { getEcorePackageRef } from './EcorePackageRef.js';
 import { EClass } from '../types/EClass.js';
 import { EClassifier } from '../types/EClassifier.js';
@@ -98,12 +99,13 @@ export class EPackageImpl extends ENamedElementImpl implements EPackage {
     switch (feature.getFeatureID()) {
       case 2: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -116,12 +118,13 @@ export class EPackageImpl extends ENamedElementImpl implements EPackage {
       }
       case 3: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({
           eventType: 'SET',
           notifier: this,
           feature,
@@ -134,35 +137,36 @@ export class EPackageImpl extends ENamedElementImpl implements EPackage {
       }
       case 4: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
-        const wasSet = this.eIsSet(feature);
-        this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({
-          eventType: 'SET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: value,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          this.eBasicSetValue(feature, value);
+          if (oldValue !== value) {
+            this.eDidRemove(feature, oldValue);
+            this.eDidAdd(feature, value);
+          }
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: value,
+            position: undefined,
+            wasSet,
+          });
         });
         return;
       }
       case 5: {
         const list = this._eClassifiers;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EClassifier);
+        list.addAll((value ?? []) as Iterable<EClassifier>);
         return;
       }
 
       case 6: {
         const list = this._eSubpackages;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EPackage);
+        list.addAll((value ?? []) as Iterable<EPackage>);
         return;
       }
 
@@ -234,15 +238,17 @@ export class EPackageImpl extends ENamedElementImpl implements EPackage {
         const oldValue = this._nsURI;
         this._nsURI = undefined;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
@@ -251,56 +257,66 @@ export class EPackageImpl extends ENamedElementImpl implements EPackage {
         const oldValue = this._nsPrefix;
         this._nsPrefix = undefined;
         this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
-        });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({
+            eventType: 'SET',
+            notifier: this,
+            feature,
+            oldValue,
+            newValue: feature.getDefaultValue(),
+            position: undefined,
+            wasSet,
+          });
+        }
         return;
       }
 
       case 4: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eFactoryInstance;
-        this._eFactoryInstance = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eFactoryInstance;
+          this._eFactoryInstance = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }
 
       case 5:
-        this._eClassifiersCache?.clear();
+        this._eClassifiers.clear();
         return;
 
       case 6:
-        this._eSubpackagesCache?.clear();
+        this._eSubpackages.clear();
         return;
 
       case 7: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eSuperPackage;
-        this._eSuperPackage = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eSuperPackage;
+          this._eSuperPackage = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }

@@ -1,4 +1,5 @@
 import { BasicEList } from './BasicEList.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { ETypedElementImpl } from './ETypedElementImpl.js';
 import { getEcorePackageRef } from './EcorePackageRef.js';
 import { EClass } from '../types/EClass.js';
@@ -123,33 +124,29 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
     switch (feature.getFeatureID()) {
       case 11: {
         const list = this._eTypeParameters;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as ETypeParameter);
+        list.addAll((value ?? []) as Iterable<ETypeParameter>);
         return;
       }
 
       case 12: {
         const list = this._eParameters;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EParameter);
+        list.addAll((value ?? []) as Iterable<EParameter>);
         return;
       }
 
       case 13: {
         const list = this._eExceptions;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EClassifier);
+        list.addAll((value ?? []) as Iterable<EClassifier>);
         return;
       }
 
       case 14: {
         const list = this._eGenericExceptions;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EGenericType);
+        list.addAll((value ?? []) as Iterable<EGenericType>);
         return;
       }
 
@@ -212,36 +209,40 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 10: {
-        const wasSet = this.eIsSet(feature);
-        const oldValue = this._eContainingClass;
-        this._eContainingClass = undefined;
-        this.eDidRemove(feature, oldValue);
-        this.eNotify({
-          eventType: 'UNSET',
-          notifier: this,
-          feature,
-          oldValue,
-          newValue: undefined,
-          position: undefined,
-          wasSet,
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._eContainingClass;
+          this._eContainingClass = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({
+              eventType: 'SET',
+              notifier: this,
+              feature,
+              oldValue,
+              newValue: feature.getDefaultValue(),
+              position: undefined,
+              wasSet,
+            });
+          }
         });
         return;
       }
 
       case 11:
-        this._eTypeParametersCache?.clear();
+        this._eTypeParameters.clear();
         return;
 
       case 12:
-        this._eParametersCache?.clear();
+        this._eParameters.clear();
         return;
 
       case 13:
-        this._eExceptionsCache?.clear();
+        this._eExceptions.clear();
         return;
 
       case 14:
-        this._eGenericExceptionsCache?.clear();
+        this._eGenericExceptions.clear();
         return;
 
       default:

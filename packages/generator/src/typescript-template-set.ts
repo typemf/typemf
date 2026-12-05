@@ -37,6 +37,7 @@ import {
   mergedReturnType,
   featureGetter,
   featureSetter,
+  featureUnsetter,
   isReadOnlyFeature,
   needsImplOnlySetter,
   customBodyNeedsOwnField,
@@ -106,6 +107,7 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('operationBody', operationBody);
     env.addGlobal('featureGetter', featureGetter);
     env.addGlobal('featureSetter', featureSetter);
+    env.addGlobal('featureUnsetter', featureUnsetter);
     env.addGlobal('isReadOnlyFeature', isReadOnlyFeature);
     env.addGlobal('needsImplOnlySetter', needsImplOnlySetter);
     env.addGlobal('customBodyNeedsOwnField', customBodyNeedsOwnField);

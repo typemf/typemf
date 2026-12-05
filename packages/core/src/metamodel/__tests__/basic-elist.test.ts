@@ -537,3 +537,31 @@ describe('EList.move() and computed features', () => {
     expect([bookClass.getFeatureID(pageCountAttr), bookClass.getFeatureID(titleAttr)]).toEqual([0, 1]);
   });
 });
+
+describe('BasicEList ADD_MANY and REMOVE_MANY (#102)', () => {
+  it('addAll notifies one ADD_MANY and clear one REMOVE_MANY, as EMF', () => {
+    const { features, newLibrary, listOf, recordOn } = buildListModel();
+    const library = newLibrary();
+    const notifications = recordOn(library);
+    listOf<string>(library, features.tags).addAll(['p', 'q']);
+    listOf<string>(library, features.tags).clear();
+    expect(notifications.map((n) => [n.eventType, n.oldValue, n.newValue, n.position])).toEqual([
+      ['ADD_MANY', undefined, ['p', 'q'], 0],
+      ['REMOVE_MANY', ['p', 'q'], undefined, undefined],
+    ]);
+  });
+
+  // A spread of a caller-sized array into push() exceeds the engine's argument limit.
+  it('addAll and eSet take 200 000 elements', () => {
+    const { features, newLibrary, listOf, recordOn } = buildListModel();
+    const many = Array.from({ length: 200_000 }, (_, i) => `n${i}`);
+    const library = newLibrary();
+    const notifications = recordOn(library);
+    expect(listOf<string>(library, features.notes).addAll(many)).toBe(true);
+    expect(listOf<string>(library, features.notes).size()).toBe(200_000);
+    library.eSet(features.notes, many);
+    expect(listOf<string>(library, features.notes).size()).toBe(200_000);
+    expect(listOf<string>(library, features.notes).get(199_999)).toBe('n199999');
+    expect(notifications.map((n) => n.eventType)).toEqual(['ADD_MANY', 'REMOVE_MANY', 'ADD_MANY']);
+  });
+});

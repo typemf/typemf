@@ -242,11 +242,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   }
 {% elif setter %}
 {% set _featureImports = registerBodyImports(feature) %}
+{# The body runs as one operation, so its notifications are delivered after its last change, as
+   EMF's (see EObjectImpl.eRunInChain); a `return` in the body leaves the closure. -#}
+{% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
   {#- A feature's own custom setter - replaces the default eSet(...) delegation entirely, since
       the custom body defines the feature's real write semantics (including any notification -
       that is the body author's responsibility, same as an operation body's is). #}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
-    {{ setter | indent(4) }}
+    EObjectImpl.eRunInChain(() => {
+      {{ setter | indent(6) }}
+    });
   }
 {% else %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
@@ -351,12 +356,14 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     switch (feature.getFeatureID()) {
 {% for feature in ownFeatures %}
 {% if feature.isMany() %}
+{# As EMF: clear(), then addAll(). `value` is read after the clear, so eSet(f, eGet(f)) leaves
+   the list empty. This comment and the new ones below strip the newline after them and are
+   followed by a block tag, so they add no blank line to the output. -#}
 {% if not featureGetter(feature) %}
       case {{ feature.getFeatureID() }}: {
         const list = this._{{ feature.getName() }};
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as {{ tsScalarType(feature) }});
+        list.addAll((value ?? []) as Iterable<{{ tsScalarType(feature) }}>);
         return;
       }
 {% endif %}
@@ -369,15 +376,34 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
         this.set{{ ucfirst(feature.getName()) }}(value as {{ tsOptionalScalarType(feature) }});
         return;
       }
+{% elif not isReadOnlyFeature(feature) and not needsImplOnlySetter(feature) and isEReference(feature) %}
+{# A reference may change containers and opposite ends too: one operation, whose notifications
+   come after its last change (see EObjectImpl.eRunInChain). Here and in the attribute case below,
+   the same value again changes nothing but still notifies, as EMF: a touch SET. -#}
+{% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
+      case {{ feature.getFeatureID() }}: {
+        const oldValue = this.eGet(feature);
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          this.eBasicSetValue(feature, value);
+          if (oldValue !== value) {
+            this.eDidRemove(feature, oldValue);
+            this.eDidAdd(feature, value);
+          }
+          this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });
+        });
+        return;
+      }
 {% elif not isReadOnlyFeature(feature) and not needsImplOnlySetter(feature) %}
       case {{ feature.getFeatureID() }}: {
         const oldValue = this.eGet(feature);
-        if (oldValue === value) return;
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        this.eDidRemove(feature, oldValue);
-        this.eDidAdd(feature, value);
-        this.eNotify({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });
+        if (oldValue !== value) {
+          this.eDidRemove(feature, oldValue);
+          this.eDidAdd(feature, value);
+        }
+        this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });
         return;
       }
 {% endif %}
@@ -507,8 +533,22 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
 {% for feature in ownFeatures %}
+{# A list through the getter, which creates a list never read: EMF's clear() then notifies an
+   empty REMOVE_MANY. -#}
 {% if feature.isMany() and not featureGetter(feature) %}
-      case {{ feature.getFeatureID() }}: this._{{ feature.getName() }}Cache?.clear(); return;
+      case {{ feature.getFeatureID() }}: this._{{ feature.getName() }}.clear(); return;
+{% elif not feature.isMany() and featureUnsetter(feature) %}
+{# A feature's own custom unset body replaces the default below, notification included, as EMF's
+   hand-written unsetEType() and the like, which call the setter with null. One operation, as a
+   custom set body (see the setter above). -#}
+{% set _featureImports = registerBodyImports(feature) %}
+{% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
+      case {{ feature.getFeatureID() }}: {
+        EObjectImpl.eRunInChain(() => {
+          {{ featureUnsetter(feature) | indent(10) }}
+        });
+        return;
+      }
 {% elif not feature.isMany() and (not featureGetter(feature) or customBodyNeedsOwnField(feature)) %}
       {#- A feature with a getter+setter pair that references its own field (see the
           field-declaration block above and customBodyNeedsOwnField) - unsettable the same way an
@@ -516,6 +556,21 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
           delegates entirely to a DIFFERENT feature has no field of its own here to reset - falls
           through to super/throw below instead, same as a getter-only feature. #}
       case {{ feature.getFeatureID() }}: {
+{# As EMF: an unsettable feature notifies UNSET, any other a SET to its default value. A
+   reference runs as one operation (see the eSet case above). -#}
+{% if isEReference(feature) %}
+{% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
+        EObjectImpl.eRunInChain(() => {
+          const wasSet = this.eIsSet(feature);
+          const oldValue = this._{{ feature.getName() }};
+          this._{{ feature.getName() }} = undefined;
+          this.eDidRemove(feature, oldValue);
+          if (this.eNotificationRequired()) {
+            this.eAddNotification({ eventType: '{{ "UNSET" if feature.isUnsettable() else "SET" }}', notifier: this, feature, oldValue, newValue: feature.getDefaultValue(), position: undefined, wasSet });
+          }
+        });
+        return;
+{% else %}
         const wasSet = this.eIsSet(feature);
         const oldValue = this._{{ feature.getName() }};
 {% if isPrimitiveValueType(feature.getEType()) %}
@@ -524,12 +579,15 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
         this._{{ feature.getName() }} = undefined;
 {% endif %}
         this.eDidRemove(feature, oldValue);
-        this.eNotify({ eventType: 'UNSET', notifier: this, feature, oldValue, newValue: undefined, position: undefined, wasSet });
+        if (this.eNotificationRequired()) {
+          this.eAddNotification({ eventType: '{{ "UNSET" if feature.isUnsettable() else "SET" }}', notifier: this, feature, oldValue, newValue: feature.getDefaultValue(), position: undefined, wasSet });
+        }
         return;
+{% endif %}
       }
 {% endif %}
 {#- A feature with ONLY a custom getter (no custom setter) has no field to reset - omitted
-    entirely, falls to super/throw. There is no `unset` key (only `get`/`set` were asked for). #}
+    entirely, falls to super/throw, unless it has an `unset` body (see above). #}
 {% endfor %}
       default:
 {% if superClass %}

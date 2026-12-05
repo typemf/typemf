@@ -44,9 +44,8 @@ export class EModelElementImpl extends EObjectImpl implements EModelElement {
     switch (feature.getFeatureID()) {
       case 0: {
         const list = this._eAnnotations;
-        const items = value === undefined || value === null ? [] : [...(value as Iterable<unknown>)];
         list.clear();
-        for (const item of items) list.add(item as EAnnotation);
+        list.addAll((value ?? []) as Iterable<EAnnotation>);
         return;
       }
 
@@ -87,7 +86,7 @@ export class EModelElementImpl extends EObjectImpl implements EModelElement {
     this.requireOwnFeature(feature);
     switch (feature.getFeatureID()) {
       case 0:
-        this._eAnnotationsCache?.clear();
+        this._eAnnotations.clear();
         return;
 
       default:
