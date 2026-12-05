@@ -7,6 +7,8 @@ import { EEnumImpl } from '../impl/EEnumImpl.js';
 import { EEnumLiteralImpl } from '../impl/EEnumLiteralImpl.js';
 import { EGenericTypeImpl } from '../impl/EGenericTypeImpl.js';
 import { EPackageImpl } from '../impl/EPackageImpl.js';
+import { EList } from '../types/EList.js';
+import { EObject } from '../types/EObject.js';
 import { Notification } from '../types/Notification.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
 import { createInstanceOf } from '../impl/metamodel-helpers.js';
@@ -102,6 +104,98 @@ describe('EObject.onDidChange', () => {
     expect(received[0]!.eventType).toBe('REMOVE');
     expect(received[0]!.oldValue).toBe(book1);
     expect(received[0]!.position).toBe(0);
+  });
+
+  describe('wasSet of list changes (#100)', () => {
+    const wasSetOf = (received: Notification[]) => received.map((n) => `${n.eventType} ${n.wasSet}`);
+
+    it('an ADD into an empty list notifies wasSet false, the next ADD true', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const library = createInstanceOf(libraryClass);
+      const books = library.eGet(booksRef) as EList<EObject>;
+      const received: Notification[] = [];
+      library.onDidChange((n) => received.push(n));
+
+      books.add(createInstanceOf(bookClass));
+      books.add(createInstanceOf(bookClass));
+
+      expect(wasSetOf(received)).toEqual(['ADD false', 'ADD true']);
+    });
+
+    it('addAt and addUnique into an empty list notify wasSet false', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const first = createInstanceOf(libraryClass);
+      const second = createInstanceOf(libraryClass);
+      const received: Notification[] = [];
+      first.onDidChange((n) => received.push(n));
+      second.onDidChange((n) => received.push(n));
+
+      (first.eGet(booksRef) as EList<EObject>).addAt(0, createInstanceOf(bookClass));
+      (second.eGet(booksRef) as EList<EObject>).addUnique(createInstanceOf(bookClass));
+
+      expect(wasSetOf(received)).toEqual(['ADD false', 'ADD false']);
+    });
+
+    it('addAll into an empty list notifies its first ADD with wasSet false, the next true', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const library = createInstanceOf(libraryClass);
+      const received: Notification[] = [];
+      library.onDidChange((n) => received.push(n));
+
+      (library.eGet(booksRef) as EList<EObject>).addAll([createInstanceOf(bookClass), createInstanceOf(bookClass)]);
+
+      expect(wasSetOf(received)).toEqual(['ADD false', 'ADD true']);
+    });
+
+    it('addAt into a non-empty list notifies wasSet true', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const library = createInstanceOf(libraryClass);
+      const books = library.eGet(booksRef) as EList<EObject>;
+      books.add(createInstanceOf(bookClass));
+      const received: Notification[] = [];
+      library.onDidChange((n) => received.push(n));
+
+      books.addAt(0, createInstanceOf(bookClass));
+
+      expect(received.map((n) => `${n.eventType} ${n.position} ${n.wasSet}`)).toEqual(['ADD 0 true']);
+    });
+
+    it('after clear() the next ADD notifies wasSet false; the REMOVE of the last element true', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const library = createInstanceOf(libraryClass);
+      const books = library.eGet(booksRef) as EList<EObject>;
+      books.add(createInstanceOf(bookClass));
+      const received: Notification[] = [];
+      library.onDidChange((n) => received.push(n));
+
+      books.clear();
+      books.add(createInstanceOf(bookClass));
+
+      expect(wasSetOf(received)).toEqual(['REMOVE true', 'ADD false']);
+    });
+
+    it('eSet of a many-valued feature notifies its first ADD with wasSet false', () => {
+      const { libraryClass, booksRef, bookClass } = buildSampleMetamodel();
+      const library = createInstanceOf(libraryClass);
+      (library.eGet(booksRef) as EList<EObject>).add(createInstanceOf(bookClass));
+      const received: Notification[] = [];
+      library.onDidChange((n) => received.push(n));
+
+      library.eSet(booksRef, [createInstanceOf(bookClass), createInstanceOf(bookClass)]);
+
+      expect(wasSetOf(received)).toEqual(['REMOVE true', 'ADD false', 'ADD true']);
+    });
+
+    it('a generated list notifies wasSet false for its first ADD', () => {
+      const pkg = new EPackageImpl();
+      const received: Notification[] = [];
+      pkg.onDidChange((n) => received.push(n));
+
+      pkg.getEClassifiers().add(new EClassImpl());
+      pkg.getEClassifiers().add(new EClassImpl());
+
+      expect(wasSetOf(received)).toEqual(['ADD false', 'ADD true']);
+    });
   });
 
   it('a feature-scoped listener only fires for that feature, not others', () => {

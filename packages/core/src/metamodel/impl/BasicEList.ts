@@ -45,8 +45,9 @@ export class BasicEList<T> implements EList<T> {
   addAt(index: number, item: T): void {
     this.checkIndex(index, this.items.length + 1);
     if (this.isUnique() && this.contains(item)) throw duplicateError();
+    const wasSet = this.items.length > 0;
     this.items.splice(index, 0, item);
-    this.onAdded(item, index);
+    this.onAdded(item, index, wasSet);
   }
 
   addAll(items: Iterable<T>): boolean {
@@ -184,8 +185,9 @@ export class BasicEList<T> implements EList<T> {
   }
 
   private append(item: T): void {
+    const wasSet = this.items.length > 0;
     this.items.push(item);
-    this.onAdded(item, this.items.length - 1);
+    this.onAdded(item, this.items.length - 1, wasSet);
   }
 
   /** @throws RangeError unless `index` is an integer in `0..size - 1`. */
@@ -195,7 +197,11 @@ export class BasicEList<T> implements EList<T> {
     }
   }
 
-  private onAdded(item: T, position: number): void {
+  /**
+   * Notifies an `ADD`. `wasSet` is whether the list held an element before the add: a list
+   * counts as set while it is non-empty, as `EObject.eIsSet()` and EMF's `NotifyingListImpl`.
+   */
+  private onAdded(item: T, position: number, wasSet: boolean): void {
     if (!this.owner) return;
     this.owner.eDidAdd(this.feature, item);
     if (this.feature) {
@@ -206,7 +212,7 @@ export class BasicEList<T> implements EList<T> {
         oldValue: undefined,
         newValue: item,
         position,
-        wasSet: true,
+        wasSet,
       });
     }
   }
@@ -227,14 +233,20 @@ export class BasicEList<T> implements EList<T> {
     }
   }
 
-  /** Hands containment and opposites over from `old` to `item`, then notifies a `SET`. */
+  /**
+   * Hands containment and opposites over from `old` to `item`, then notifies a `SET`. Its `wasSet`
+   * follows EMF's `NotificationImpl.wasSet()`: always `true` for an unsettable feature, otherwise
+   * whether `old` differs from the feature's default value (`EStructuralFeature.getDefaultValue()`,
+   * `undefined` without a `defaultValueLiteral`).
+   */
   private onSet(old: T, item: T, position: number): void {
     if (!this.owner) return;
     if (item !== old) {
       this.owner.eDidRemove(this.feature, old);
       this.owner.eDidAdd(this.feature, item);
     }
-    if (this.feature) {
+    // Only when delivered: the default value may need a conversion from its literal.
+    if (this.feature && this.owner.eNotificationRequired()) {
       this.owner.eNotify({
         eventType: 'SET',
         notifier: this.owner,
@@ -242,7 +254,7 @@ export class BasicEList<T> implements EList<T> {
         oldValue: old,
         newValue: item,
         position,
-        wasSet: true,
+        wasSet: this.feature.isUnsettable() || differsFromDefault(old, this.feature.getDefaultValue()),
       });
     }
   }
@@ -269,6 +281,16 @@ export class BasicEList<T> implements EList<T> {
 
 function isReference(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+/**
+ * Whether `value` differs from a feature's default value, as EMF's `NotificationImpl.wasSet()`
+ * compares them; `null` and `undefined` count as the same value.
+ */
+function differsFromDefault(value: unknown, defaultValue: unknown): boolean {
+  const isNone = (v: unknown) => v === null || v === undefined;
+  if (isNone(defaultValue)) return !isNone(value);
+  return !Object.is(value, defaultValue);
 }
 
 /** The error EMF throws for a duplicate inserted into a unique list at an index. */

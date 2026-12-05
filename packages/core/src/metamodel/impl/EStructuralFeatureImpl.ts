@@ -81,12 +81,20 @@ export class EStructuralFeatureImpl extends ETypedElementImpl implements EStruct
     if (this._defaultValueCacheGeneration !== EObjectImpl.getModelGeneration()) {
       this._defaultValueCache = (() => {
         const type = this.getEType();
-        if (type === undefined || this.isMany()) return undefined;
+        if (type === undefined) return undefined;
         const literal = this.getDefaultValueLiteral();
         const factory = type.getEPackage()?.getEFactoryInstance();
-        if (literal !== undefined && factory !== undefined && isEDataType(type))
-          return factory.createFromString(type, literal);
-        return type.getDefaultValue();
+        if (literal !== undefined && factory !== undefined && isEDataType(type)) {
+          // As EMF: no value for a type that is not serializable,
+          // or for a literal that is not a value of the type.
+          if (!type.isSerializable()) return undefined;
+          try {
+            return factory.createFromString(type, literal);
+          } catch {
+            return undefined;
+          }
+        }
+        return this.isMany() ? undefined : type.getDefaultValue();
       })();
       this._defaultValueCacheGeneration = EObjectImpl.getModelGeneration();
     }

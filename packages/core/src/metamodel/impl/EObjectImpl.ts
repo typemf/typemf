@@ -109,12 +109,21 @@ export abstract class EObjectImpl implements EObject {
    * eDidAdd/eDidRemove: a single SET calls both of those.
    */
   eNotify(notification: Notification): void {
-    if (!this.deliverFlag || this.listeners.length === 0) return;
+    if (!this.eNotificationRequired()) return;
     // Iterates a copy, so a listener may dispose itself or others during delivery.
     for (const entry of [...this.listeners]) {
       if (entry.feature && entry.feature !== notification.feature) continue;
       entry.callback(notification);
     }
+  }
+
+  /**
+   * @internal Whether `eNotify` would deliver a notification: delivery is on and a listener is
+   * registered. Lets a caller skip computing a notification nobody receives, as EMF's
+   * `eNotificationRequired()`.
+   */
+  eNotificationRequired(): boolean {
+    return this.deliverFlag && this.listeners.length > 0;
   }
 
   eContainer(): EObject | undefined {
@@ -235,7 +244,7 @@ export abstract class EObjectImpl implements EObject {
           oldValue: undefined,
           newValue: otherEnd,
           position: list.size() - 1,
-          wasSet: true,
+          wasSet: sizeBefore > 0,
         });
       }
     } else {

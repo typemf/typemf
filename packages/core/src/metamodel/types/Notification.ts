@@ -29,6 +29,12 @@ export interface Notification {
   readonly newValue: unknown;
   /** The list index for `ADD`, `REMOVE`, `MOVE`, `SET` and `RESOLVE` in a list; `undefined` otherwise. */
   readonly position: number | undefined;
-  /** Whether the feature was set (see `EObject.eIsSet()`) before the change. */
+  /**
+   * Whether the feature was set (see `EObject.eIsSet()`) before the change. A list counts as set
+   * while it holds an element: an `ADD` into an empty list has `false`, every later `ADD` and
+   * every `REMOVE` and `MOVE` `true`. A `SET` in a list has `true` for an unsettable feature,
+   * otherwise whether the replaced element differs from the feature's default value
+   * (`EStructuralFeature.getDefaultValue()`).
+   */
   readonly wasSet: boolean;
 }

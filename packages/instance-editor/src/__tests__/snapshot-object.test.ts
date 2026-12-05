@@ -220,4 +220,34 @@ describe('snapshotObject of a .ecore file opened as an instance', () => {
     });
     expect(names).toEqual(['MappingModel', 'Mapping']);
   });
+
+  // The derived defaultValue of an EAttribute converts its literal; one that is not a value of the
+  // type made eGet, and with it the snapshot, throw before #100.
+  it('snapshots an EAttribute whose defaultValueLiteral is not a value of its type', async () => {
+    const path = join(dir, 'bad-default.ecore');
+    writeFileSync(
+      path,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="lib" nsURI="http://lib" nsPrefix="lib">
+  <eClassifiers xsi:type="ecore:EClass" name="Book">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="pages" defaultValueLiteral="abc" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+</ecore:EPackage>
+`
+    );
+    const packageRegistry = new EPackageRegistryImpl();
+    packageRegistry.register(EcorePackageImpl.eINSTANCE);
+    const resourceSet = new ResourceSetImpl(packageRegistry);
+    registerXmiFormat(resourceSet.getResourceFactoryRegistry());
+    resourceSet.getUriConverterRegistry().register(new NodeFileUriConverter());
+    const resource = await resourceSet.getResource(URI.createFileURI(path), true);
+    const pkg = resource!.getContents().get(0) as EPackageImpl;
+    const pages = (pkg.getEClassifiers().get(0) as EClassImpl).getEStructuralFeatures().get(0)!;
+
+    const snapshot = snapshotObject(pages, new ObjectIdMap());
+
+    expect(snapshot.attributes.defaultValueLiteral).toBe('abc');
+    expect(snapshot.attributes.defaultValue).toBeUndefined();
+  });
 });

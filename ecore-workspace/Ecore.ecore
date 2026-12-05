@@ -857,10 +857,10 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="defaultValue" eType="#//EJavaObject"
         changeable="false" volatile="true" transient="true" derived="true">
       <eAnnotations source="https://typemf.dev/generator">
-        <details key="documentation" value="The value of the feature while it is unset: `defaultValueLiteral` converted to the feature's type, or else the type's default value."/>
+        <details key="documentation" value="The value of the feature while it is unset: `defaultValueLiteral` converted to the feature's type (`undefined` when the literal is not a value of the type or the type is not serializable), or else the type's default value for a single-valued feature and `undefined` for a many-valued one."/>
       </eAnnotations>
       <eAnnotations source="https://typemf.dev/generator/feature">
-        <details key="get" value="const type = this.getEType();&#10;if (type === undefined || this.isMany()) return undefined;&#10;const literal = this.getDefaultValueLiteral();&#10;const factory = type.getEPackage()?.getEFactoryInstance();&#10;if (literal !== undefined &amp;&amp; factory !== undefined &amp;&amp; isEDataType(type)) return factory.createFromString(type, literal);&#10;return type.getDefaultValue();"/>
+        <details key="get" value="const type = this.getEType();&#10;if (type === undefined) return undefined;&#10;const literal = this.getDefaultValueLiteral();&#10;const factory = type.getEPackage()?.getEFactoryInstance();&#10;if (literal !== undefined &amp;&amp; factory !== undefined &amp;&amp; isEDataType(type)) {&#10;  // As EMF: no value for a type that is not serializable,&#10;  // or for a literal that is not a value of the type.&#10;  if (!type.isSerializable()) return undefined;&#10;  try {&#10;    return factory.createFromString(type, literal);&#10;  } catch {&#10;    return undefined;&#10;  }&#10;}&#10;return this.isMany() ? undefined : type.getDefaultValue();"/>
       </eAnnotations>
       <eAnnotations source="https://typemf.dev/generator/import">
         <details key="type" value="isEDataType"/>
