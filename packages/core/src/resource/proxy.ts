@@ -10,8 +10,8 @@ const proxyURIs = new WeakMap<EObject, URI>();
 /**
  * A placeholder for the object at `uri`, whose document has not been loaded: an ordinary instance
  * of `eClass` marked as a proxy (see `EObject.eIsProxy()`), whose features hold their defaults.
- * `ResourceSet.resolve()` finds the real object, and `resolveFeature()` replaces the proxy with
- * it; the proxy itself never turns into the real object.
+ * `ResourceSet.resolve()` finds the real object; `resolveFeature()` and `resolveAll()` replace the
+ * proxy with it where it is referenced. The proxy itself never turns into the real object.
  */
 export function createProxy(eClass: EClass, uri: URI): EObject {
   const factory = eClass.getEPackage()?.getEFactoryInstance();

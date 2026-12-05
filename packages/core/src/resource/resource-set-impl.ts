@@ -1,8 +1,12 @@
 import { EPackage } from '../metamodel/types/EPackage.js';
 import { EObject } from '../metamodel/types/EObject.js';
 import { EStructuralFeature } from '../metamodel/types/EStructuralFeature.js';
+import { EClassifier } from '../metamodel/types/EClassifier.js';
+import { EReference } from '../metamodel/types/EReference.js';
+import { BasicEList } from '../metamodel/impl/BasicEList.js';
+import { EcorePackageImpl } from '../metamodel/impl/EcorePackageImpl.js';
 import { EObjectImpl } from '../metamodel/impl/EObjectImpl.js';
-import { isEClass, isENamedElement } from '../metamodel/util/EcoreTypeGuards.js';
+import { isEClass, isENamedElement, isEReference } from '../metamodel/util/EcoreTypeGuards.js';
 import { EPackageRegistry } from '../registry/epackage-registry.js';
 import { EPackageRegistryImpl } from '../registry/epackage-registry-impl.js';
 import { resolveFragment } from './eobject-address.js';
@@ -10,7 +14,7 @@ import { getProxyURI } from './proxy.js';
 import { Resource } from './resource.js';
 import { ResourceFactoryRegistry } from './resource-factory-registry.js';
 import { ResourceFactoryRegistryImpl } from './resource-factory-registry-impl.js';
-import { ResourceSet } from './resource-set.js';
+import { ResourceSet, UnresolvedProxy } from './resource-set.js';
 import { URI } from './uri.js';
 import { UriConverterRegistry } from './uri-converter-registry.js';
 import { UriConverterRegistryImpl } from './uri-converter-registry-impl.js';
@@ -124,38 +128,116 @@ export class ResourceSetImpl implements ResourceSet {
   }
 
   async resolveFeature(container: EObject, feature: EStructuralFeature): Promise<unknown> {
-    const current = container.eGet(feature);
-    if (!isUnresolvedProxy(current)) return current;
-
-    const resolved = await this.resolve(current);
-    if (resolved !== current) {
-      // eBasicSetValue/eNotify are EObjectImpl internals, not part of the public EObject
-      // interface - every concrete EObject in this project extends EObjectImpl, same assumption
-      // eDidAdd/eDidRemove already make (see EObjectImpl's own `instanceof EObjectImpl` checks).
-      (container as EObjectImpl).eBasicSetValue(feature, resolved);
-      (container as EObjectImpl).eNotify({
-        eventType: 'RESOLVE',
-        notifier: container,
-        feature,
-        oldValue: current,
-        newValue: resolved,
-        position: undefined,
-        wasSet: true,
-      });
+    if (!isEReference(feature) || !isReplaceable(feature)) return container.eGet(feature);
+    const unresolved: UnresolvedProxy[] = [];
+    await this.replaceProxies(container, feature, unresolved);
+    if (unresolved.length === 1) throw unresolved[0]!.error;
+    if (unresolved.length > 1) {
+      throw new Error(
+        `Could not resolve ${unresolved.length} proxies of '${feature.getName() ?? '<unnamed>'}': ` +
+          unresolved.map((u) => u.error.message).join(' ')
+      );
     }
-    return resolved;
+    return container.eGet(feature);
+  }
+
+  async resolveAll(target: Resource | EObject): Promise<UnresolvedProxy[]> {
+    const roots = isResource(target) ? target.getContents().toArray() : [target];
+    const unresolved: UnresolvedProxy[] = [];
+    for (const root of roots) {
+      for (const obj of [root, ...root.eAllContents()]) {
+        for (const feature of obj.eClass().getEAllStructuralFeatures()) {
+          if (!isEReference(feature) || !isReplaceable(feature) || feature.isContainer()) continue;
+          await this.replaceProxies(obj, feature, unresolved);
+        }
+      }
+    }
+    return unresolved;
+  }
+
+  /** Replaces each proxy `feature` of `holder` holds by its target; records those it cannot. */
+  private async replaceProxies(holder: EObject, feature: EReference, unresolved: UnresolvedProxy[]): Promise<void> {
+    if (!feature.isMany()) {
+      const proxy = holder.eGet(feature);
+      if (!isProxy(proxy)) return;
+      const target = await this.targetOf(holder, feature, proxy, unresolved);
+      // Resolving may have loaded documents; replace only if the feature still holds the proxy.
+      if (!target || holder.eGet(feature) !== proxy) return;
+      (holder as EObjectImpl).eBasicSetValue(feature, target);
+      (holder as EObjectImpl).eDidResolve(feature, proxy, target, undefined);
+      return;
+    }
+    const list = holder.eGet(feature);
+    if (!(list instanceof BasicEList)) return;
+    for (const proxy of list.toArray()) {
+      if (!isProxy(proxy)) continue;
+      const target = await this.targetOf(holder, feature, proxy, unresolved);
+      const position = list.indexOf(proxy);
+      if (!target || position === -1) continue;
+      list.basicSet(position, target);
+      (holder as EObjectImpl).eDidResolve(feature, proxy, target, position);
+    }
+  }
+
+  /** The object `proxy` stands for, if it may replace the proxy in `feature`; records why not. */
+  private async targetOf(
+    holder: EObject,
+    feature: EReference,
+    proxy: EObject,
+    unresolved: UnresolvedProxy[]
+  ): Promise<EObject | undefined> {
+    const fail = (error: Error) => {
+      unresolved.push({ holder, feature, proxy, error });
+      return undefined;
+    };
+    const label = `'${getProxyURI(proxy)?.toString() ?? '<no proxy URI>'}' in '${feature.getName() ?? '<unnamed>'}'`;
+    if (feature.isContainment()) {
+      return fail(new Error(`The proxy ${label} is held by a containment reference; these are not replaced.`));
+    }
+    let target: EObject;
+    try {
+      target = await this.resolve(proxy);
+    } catch (err) {
+      return fail(err as Error);
+    }
+    if (target.eIsProxy()) return fail(new Error(`The proxy ${label} resolved to another proxy.`));
+    const type = feature.getEType();
+    if (type && !type.eIsProxy() && !isEcoreEObject(type) && !type.isInstance(target)) {
+      return fail(
+        new Error(
+          `The proxy ${label} stands for a ${target.eClass().getName() ?? '<unnamed>'}, not a ${type.getName() ?? '<unnamed>'}.`
+        )
+      );
+    }
+    return target;
   }
 }
 
-/** Only ever true for a single-valued reference's current value - a many-valued feature's own
- *  items are each resolved individually via plain resolve(), not through resolveFeature(). */
-function isUnresolvedProxy(value: unknown): value is EObject {
+function isProxy(value: unknown): value is EObject {
   return (
     typeof value === 'object' &&
     value !== null &&
     typeof (value as EObject).eIsProxy === 'function' &&
     (value as EObject).eIsProxy()
   );
+}
+
+function isResource(target: Resource | EObject): target is Resource {
+  return typeof (target as EObject).eClass !== 'function';
+}
+
+/**
+ * Whether proxies in `feature` are replaced: as in EMF, not in a reference with
+ * `resolveProxies` false, and not in a derived one, which has no storage of its own (EMF reaches
+ * the stored references behind it).
+ */
+function isReplaceable(feature: EReference): boolean {
+  return feature.isResolveProxies() && !feature.isDerived();
+}
+
+/** Ecore's `EObject` class, of which every object is an instance, as in EMF. */
+function isEcoreEObject(type: EClassifier): boolean {
+  return type.getName() === 'EObject' && type.getEPackage()?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
 }
 
 /**

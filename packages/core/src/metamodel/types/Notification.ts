@@ -9,7 +9,10 @@ export type NotificationEventType =
  * One change to one object, passed to the listeners registered with `EObject.onDidChange()`.
  *
  * What `oldValue`, `newValue` and `position` hold depends on `eventType`:
- * - `SET`, `UNSET`, `RESOLVE`: the feature's value before and after.
+ * - `SET`, `UNSET`: the feature's value before and after.
+ * - `RESOLVE`: `oldValue` is a proxy, `newValue` the object it stood for, which replaced it in the
+ *   feature; `position` is its index in a many-valued feature. Not a change of the model: the
+ *   reference points to the same object as before (see `ResourceSet.resolveFeature`).
  * - `ADD`: `newValue` is the added element, `position` its index.
  * - `REMOVE`: `oldValue` is the removed element, `position` its former index.
  * - `MOVE`: `oldValue` is the element's former index, `newValue` the element, `position` its new
@@ -23,7 +26,7 @@ export interface Notification {
   readonly feature: EStructuralFeature | undefined;
   readonly oldValue: unknown;
   readonly newValue: unknown;
-  /** The list index for `ADD`, `REMOVE` and `MOVE`; `undefined` otherwise. */
+  /** The list index for `ADD`, `REMOVE`, `MOVE` and `RESOLVE` in a list; `undefined` otherwise. */
   readonly position: number | undefined;
   /** Whether the feature was set (see `EObject.eIsSet()`) before the change. */
   readonly wasSet: boolean;

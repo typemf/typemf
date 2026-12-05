@@ -70,7 +70,8 @@ export interface EObject {
 
   /**
    * Whether this object is an unresolved proxy: a placeholder for an object in a document that
-   * has not been loaded yet. Resolve it with `ResourceSet.resolve()`.
+   * has not been loaded yet. `ResourceSet.resolve()` finds the object it stands for;
+   * `ResourceSet.resolveFeature()` and `resolveAll()` replace it where it is referenced.
    */
   eIsProxy(): boolean;
 

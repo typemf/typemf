@@ -95,8 +95,11 @@ class MemoryFiles implements UriConverter {
 
 /** A read-only reader for "feature <name>" lines, as the ROAR-NET UVL reader is: saving throws. */
 function registerUvlReader(registry: ResourceFactoryRegistryImpl, metamodels: Metamodels): void {
+  // Also accepts a feature's position, `@<n>`, but writes the name, as EMF reads a positional
+  // fragment and writes an ID.
   const findByName = (fragment: string, roots: EObject[]) =>
-    roots.find((root) => root.eGet(metamodels.featureName) === fragment);
+    roots.find((root) => root.eGet(metamodels.featureName) === fragment) ??
+    (/^@\d+$/.test(fragment) ? roots[Number(fragment.slice(1))] : undefined);
   const serializer: EObjectSerializer = {
     deserialize: async (content) =>
       new TextDecoder()
@@ -284,6 +287,23 @@ describe('references into files the editor has a reader for', () => {
 
     expect(s.files.written).toEqual([DOCUMENT.toString()]);
     expect(s.files.files.get(DOCUMENT.toString())).toBe(original);
+  });
+
+  it('saves references as they were read, which replacing the resolved proxies would rewrite', async () => {
+    const s = setup({ withUvlReader: true });
+    const original = await writeMappingDocument(s, ['variability.uvl#@0'], 'variability.uvl#@1');
+    const { document, mapping } = await openDocument(s);
+    await snapshotOf(document, document.objectIds.idFor(mapping));
+
+    await document.resource.save();
+    expect(s.files.files.get(DOCUMENT.toString())).toBe(original);
+
+    // What the editor avoids: replaced proxies are written as their targets' current URIs.
+    expect(await document.resource.getResourceSet()!.resolveAll(document.resource)).toEqual([]);
+    await document.resource.save();
+    expect(s.files.files.get(DOCUMENT.toString())).toBe(
+      original.replace('variability.uvl#@0', 'variability.uvl#constructive').replace('#@1', '#local_search')
+    );
   });
 
   it('removes a reference the webview names by its resolved target', async () => {
