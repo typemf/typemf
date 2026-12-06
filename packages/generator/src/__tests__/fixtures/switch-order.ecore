@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="order" nsURI="https://example.org/order" nsPrefix="order">
+  <eClassifiers xsi:type="ecore:EClass" name="X" abstract="true"/>
+  <eClassifiers xsi:type="ecore:EClass" name="A" abstract="true" eSuperTypes="#//X"/>
+  <eClassifiers xsi:type="ecore:EClass" name="Q" abstract="true" eSuperTypes="#//A"/>
+  <eClassifiers xsi:type="ecore:EClass" name="B" abstract="true" eSuperTypes="#//Q"/>
+  <eClassifiers xsi:type="ecore:EClass" name="D" eSuperTypes="#//A #//B"/>
+  <eClassifiers xsi:type="ecore:EClass" name="L" abstract="true"/>
+  <eClassifiers xsi:type="ecore:EClass" name="M" abstract="true" eSuperTypes="#//L"/>
+  <eClassifiers xsi:type="ecore:EClass" name="E" eSuperTypes="#//L #//M"/>
+</ecore:EPackage>

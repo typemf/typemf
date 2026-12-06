@@ -1,3 +1,4 @@
+import { EAttributeImpl, EClassImpl, EOperationImpl, EPackageImpl } from '@typemf/core';
 import { describe, expect, it } from 'vitest';
 import { assignFreshIds } from '../id-assignment.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
@@ -39,5 +40,57 @@ describe('assignFreshIds', () => {
     const firstId = bookClass.getClassifierID();
     assignFreshIds(libraryPackage);
     expect(bookClass.getClassifierID()).toBe(firstId);
+  });
+});
+
+describe('assignFreshIds with several supertypes (#29)', () => {
+  /** shapes2.ecore of the EMF check: `Scaled extends Sized` with `doubled()`, `Shape extends Named, Scaled`. */
+  function shapes() {
+    const eClass = (name: string, ...superTypes: EClassImpl[]) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      for (const superType of superTypes) c.getESuperTypes().add(superType);
+      return c;
+    };
+    const feature = (owner: EClassImpl, name: string) => {
+      const a = new EAttributeImpl();
+      a.setName(name);
+      owner.getEStructuralFeatures().add(a);
+      return a;
+    };
+    const operation = (owner: EClassImpl, name: string) => {
+      const op = new EOperationImpl();
+      op.setName(name);
+      owner.getEOperations().add(op);
+      return op;
+    };
+    const named = eClass('Named');
+    const name = feature(named, 'name');
+    const describeOp = operation(named, 'describe');
+    const sized = eClass('Sized');
+    const size = feature(sized, 'size');
+    const scaled = eClass('Scaled', sized);
+    const scale = feature(scaled, 'scale');
+    const doubled = operation(scaled, 'doubled');
+    const shape = eClass('Shape', named, scaled);
+    const pkg = new EPackageImpl();
+    pkg.setName('shapes');
+    for (const c of [named, sized, scaled, shape]) pkg.getEClassifiers().add(c);
+    return { pkg, shape, name, describeOp, size, scale, doubled };
+  }
+
+  it("gives a feature and an operation their index in the class declaring them, as EMF's EClassImpl", () => {
+    const { pkg, name, describeOp, size, scale, doubled } = shapes();
+    assignFreshIds(pkg);
+    expect([name, size, scale].map((f) => f.getFeatureID())).toEqual([0, 0, 1]);
+    expect([describeOp, doubled].map((op) => op.getOperationID())).toEqual([0, 0]);
+  });
+
+  it('leaves the IDs in a class with several supertypes to EClass.getFeatureID() and getOperationID()', () => {
+    const { pkg, shape, name, describeOp, size, scale, doubled } = shapes();
+    assignFreshIds(pkg);
+    expect([name, size, scale].map((f) => shape.getFeatureID(f))).toEqual([0, 1, 2]);
+    expect([describeOp, doubled].map((op) => shape.getOperationID(op))).toEqual([0, 1]);
+    expect(shape.getEOperation(1)).toBe(doubled);
   });
 });

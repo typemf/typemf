@@ -68,9 +68,12 @@ export interface EClass extends EClassifier {
   getEStructuralFeature(featureName: string): EStructuralFeature | undefined;
   /** The number of operations, inherited ones included. */
   getOperationCount(): number;
-  /** The operation in `eAllOperations` whose ID is `operationID`, if any. */
+  /** The operation with the ID `operationID`, i.e. at that index in `eAllOperations`, if any. */
   getEOperation(operationID: number): EOperation | undefined;
-  /** The ID of `operation`, see `EOperation.getOperationID()`. */
+  /**
+   * The ID of `operation` in this class: its index in `eAllOperations`, or -1 if the class has no
+   * such operation.
+   */
   getOperationID(operation: EOperation): number;
   /**
    * The operation of this class that overrides `operation`, declared in a supertype, if any (see

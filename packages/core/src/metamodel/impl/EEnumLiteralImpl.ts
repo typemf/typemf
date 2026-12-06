@@ -69,8 +69,7 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2:
         return this._value;
       case 3:
@@ -86,8 +85,7 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -136,7 +134,7 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 2:
         this._value = value as number;
@@ -162,8 +160,7 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2:
         return this._value !== 0;
       case 3:
@@ -179,8 +176,7 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._value;

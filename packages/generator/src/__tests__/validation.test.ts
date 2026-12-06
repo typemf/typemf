@@ -7,6 +7,7 @@ import {
   EClassImpl,
   EEnumImpl,
   EEnumLiteralImpl,
+  EGenericTypeImpl,
   EOperationImpl,
   EPackageImpl,
   EParameterImpl,
@@ -151,5 +152,96 @@ describe('findUnresolvedCollisions', () => {
     const pkg = await loadEcorePackage(fixturePath);
     const collisions = findUnresolvedCollisions(pkg);
     expect(collisions).toEqual([]);
+  });
+});
+
+describe('findUnresolvedCollisions with several supertypes (#29)', () => {
+  /** `Named` with `name`, `Valued extends Named`, and `Attribute extends Named, Valued`. */
+  function diamond() {
+    const eStringType = annotatedDataType('EString', 'string');
+    const eClass = (name: string, ...superTypes: EClassImpl[]) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      for (const superType of superTypes) c.getESuperTypes().add(superType);
+      return c;
+    };
+    const named = eClass('Named');
+    const nameAttr = new EAttributeImpl();
+    nameAttr.setName('name');
+    nameAttr.setEType(eStringType);
+    named.getEStructuralFeatures().add(nameAttr);
+    const valued = eClass('Valued', named);
+    const attribute = eClass('Attribute', named, valued);
+    const pkg = new EPackageImpl();
+    pkg.setName('test');
+    pkg.setNsURI('http://example.com/test');
+    pkg.setNsPrefix('test');
+    pkg.getEClassifiers().add(eStringType);
+    for (const c of [named, valued, attribute]) pkg.getEClassifiers().add(c);
+    return { pkg, eStringType, named, eClass };
+  }
+
+  it('counts a feature reached twice in a diamond once', () => {
+    expect(findUnresolvedCollisions(diamond().pkg)).toEqual([]);
+  });
+
+  it('reports a feature name from two supertypes, as EMF reports two features of one name', () => {
+    const { pkg, eStringType, named, eClass } = diamond();
+    const labeled = eClass('Labeled');
+    const labelName = new EAttributeImpl();
+    labelName.setName('name');
+    labelName.setEType(eStringType);
+    labeled.getEStructuralFeatures().add(labelName);
+    const tag = eClass('Tag', named, labeled);
+    pkg.getEClassifiers().add(labeled);
+    pkg.getEClassifiers().add(tag);
+
+    expect(findUnresolvedCollisions(pkg)).toEqual([
+      { classifierName: 'Tag', memberName: 'getName', sources: ['Named.name getter', 'Labeled.name getter'] },
+      { classifierName: 'Tag', memberName: 'setName', sources: ['Named.name setter', 'Labeled.name setter'] },
+    ]);
+    expect(() => generate(pkg, typescriptTemplateSet)).toThrow(/Tag\.getName: name collision/);
+  });
+});
+
+describe('generate() with generic supertypes (#29, until #38)', () => {
+  /** `Doc` with the supertypes `superTypes` and the generic supertype `Body`, out of `Named` and `Body`. */
+  function docWithGenericBody(superTypes: 'Named' | 'Named, Body') {
+    const eStringType = annotatedDataType('EString', 'string');
+    const classWith = (name: string, featureName?: string) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      if (featureName !== undefined) {
+        const a = new EAttributeImpl();
+        a.setName(featureName);
+        a.setEType(eStringType);
+        c.getEStructuralFeatures().add(a);
+      }
+      return c;
+    };
+    const named = classWith('Named', 'name');
+    const body = classWith('Body', 'body');
+    const doc = classWith('Doc');
+    doc.getESuperTypes().add(named);
+    if (superTypes === 'Named, Body') doc.getESuperTypes().add(body);
+    const generic = new EGenericTypeImpl();
+    generic.setEClassifier(body);
+    doc.getEGenericSuperTypes().add(generic);
+    const pkg = new EPackageImpl();
+    pkg.setName('test');
+    pkg.setNsURI('http://example.com/test');
+    pkg.setNsPrefix('test');
+    for (const c of [eStringType, named, body, doc]) pkg.getEClassifiers().add(c);
+    return pkg;
+  }
+
+  it('stops for a generic supertype missing from eSuperTypes, which the generated package would not register', () => {
+    expect(() => generate(docWithGenericBody('Named'), typescriptTemplateSet)).toThrow(
+      /Doc: the generic supertype Body is not in eSuperTypes/
+    );
+  });
+
+  it('accepts a generic supertype that is in eSuperTypes', () => {
+    expect(() => generate(docWithGenericBody('Named, Body'), typescriptTemplateSet)).not.toThrow();
   });
 });

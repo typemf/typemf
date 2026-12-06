@@ -30,18 +30,18 @@ export class EModelElementImpl extends EObjectImpl implements EModelElement {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._eAnnotations;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EModelElement has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EModelElement has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0: {
         const list = this._eAnnotations;
         list.clear();
@@ -49,12 +49,14 @@ export class EModelElementImpl extends EObjectImpl implements EModelElement {
         return;
       }
 
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EModelElement has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EModelElement has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, _value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       default:
         throw new Error(`Feature ${String(featureId)} on EModelElement is many-valued or unknown.`);
@@ -73,24 +75,26 @@ export class EModelElementImpl extends EObjectImpl implements EModelElement {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._eAnnotationsCache !== undefined && this._eAnnotationsCache.size() !== 0;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EModelElement has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EModelElement has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         this._eAnnotations.clear();
         return;
 
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EModelElement has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EModelElement has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 }

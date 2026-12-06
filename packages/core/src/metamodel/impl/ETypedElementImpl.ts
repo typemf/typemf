@@ -121,8 +121,7 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2:
         return this._ordered;
       case 3:
@@ -147,8 +146,7 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -239,7 +237,7 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 2:
         this._ordered = value as boolean;
@@ -280,8 +278,7 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2:
         return this._ordered !== true;
       case 3:
@@ -305,8 +302,7 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 2: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._ordered;

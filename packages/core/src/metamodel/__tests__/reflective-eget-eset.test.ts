@@ -279,13 +279,22 @@ describe('reflective eGet/eSet - a feature from an unrelated class with the same
 
   it('eSet rejects it instead of overwriting the colliding id', () => {
     const { aName, bTitle, b } = buildUnrelatedClasses();
-    expect(() => b.eSet(aName, 'X')).toThrow(/The feature 'name' is not a valid feature/);
+    expect(() => b.eSet(aName, 'X')).toThrow(/The feature 'name' is not a valid changeable feature/);
     expect(b.eGet(bTitle)).toBe('dune'); // unchanged
   });
 
   it('eIsSet and eUnset reject it too', () => {
     const { aName, b } = buildUnrelatedClasses();
     expect(() => b.eIsSet(aName)).toThrow(/The feature 'name' is not a valid feature/);
-    expect(() => b.eUnset(aName)).toThrow(/The feature 'name' is not a valid feature/);
+    expect(() => b.eUnset(aName)).toThrow(/The feature 'name' is not a valid changeable feature/);
+  });
+
+  it('a generated object rejects it with the same messages', () => {
+    const eClass = new EClassImpl();
+    const iD = EcorePackageImpl.eINSTANCE.getEAttribute_ID();
+    expect(() => eClass.eGet(iD)).toThrow(/The feature 'iD' is not a valid feature/);
+    expect(() => eClass.eIsSet(iD)).toThrow(/The feature 'iD' is not a valid feature/);
+    expect(() => eClass.eSet(iD, true)).toThrow(/The feature 'iD' is not a valid changeable feature/);
+    expect(() => eClass.eUnset(iD)).toThrow(/The feature 'iD' is not a valid changeable feature/);
   });
 });

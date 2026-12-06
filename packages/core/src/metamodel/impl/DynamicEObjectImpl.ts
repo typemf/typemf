@@ -65,7 +65,7 @@ export class DynamicEObjectImpl extends EObjectImpl {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
+    this.requireOwnFeature(feature, 'changeable feature');
     const id = this.dynamicEClass.getFeatureID(feature);
 
     if (feature.isMany()) {
@@ -124,7 +124,7 @@ export class DynamicEObjectImpl extends EObjectImpl {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
+    this.requireOwnFeature(feature, 'changeable feature');
     const id = this.dynamicEClass.getFeatureID(feature);
     if (feature.isMany()) {
       this.requireList(feature).clear();

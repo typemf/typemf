@@ -29,20 +29,22 @@ export class EStringToStringMapEntryImpl extends EObjectImpl implements EStringT
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._key;
       case 1:
         return this._value;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EStringToStringMapEntry has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(
+          `EStringToStringMapEntry has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`
+        );
     }
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -81,12 +83,16 @@ export class EStringToStringMapEntryImpl extends EObjectImpl implements EStringT
         });
         return;
       }
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EStringToStringMapEntry has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(
+          `EStringToStringMapEntry has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`
+        );
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 0:
         this._key = value as string | undefined;
@@ -108,20 +114,22 @@ export class EStringToStringMapEntryImpl extends EObjectImpl implements EStringT
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._key !== undefined;
       case 1:
         return this._value !== undefined;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EStringToStringMapEntry has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(
+          `EStringToStringMapEntry has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`
+        );
     }
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._key;
@@ -160,8 +168,12 @@ export class EStringToStringMapEntryImpl extends EObjectImpl implements EStringT
         return;
       }
 
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EStringToStringMapEntry has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(
+          `EStringToStringMapEntry has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`
+        );
     }
   }
 }

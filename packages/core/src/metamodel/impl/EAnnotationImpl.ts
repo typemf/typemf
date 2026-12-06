@@ -67,8 +67,7 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1:
         return this._source;
       case 2:
@@ -85,8 +84,7 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -154,7 +152,7 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 1:
         this._source = value as string | undefined;
@@ -186,8 +184,7 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1:
         return this._source !== undefined;
       case 2:
@@ -204,8 +201,7 @@ export class EAnnotationImpl extends EModelElementImpl implements EAnnotation {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._source;

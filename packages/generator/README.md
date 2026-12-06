@@ -96,6 +96,27 @@ util/LibrarySwitch.ts    visitor with supertype fallback
 util/LibraryTypeGuards.ts
 ```
 
+A class with several supertypes, such as `Shape extends Named, Scaled`, is generated as in EMF:
+
+- Its interface extends all of them: `interface Shape extends Named, Scaled`.
+- Its `Impl` extends the `Impl` of the first one (`ShapeImpl extends NamedImpl`) and implements
+  the features and operations of the others itself, with their operation bodies. Features that
+  the first supertype already has are not generated again.
+- `eGet`, `eSet`, `eIsSet` and `eUnset` dispatch on the feature's ID in the object's class
+  (`eDerivedStructuralFeatureID(feature)`), since a feature of a later supertype has another index
+  in the subclass than in its own class. `Ids` holds the ID in the declaring class. Pass
+  `eBasicSetValue` the feature itself, or `object.eClass().getFeatureID(feature)`, not a number
+  from `Ids`.
+- The Switch calls the class's own case, then those of its supertypes, nearest first, in the order
+  of EMF's generated Switch, then `defaultCase`. An object of a class of another package is
+  dispatched as its class's first supertype, and goes to `defaultCase` when none belongs to the
+  package.
+- Two supertypes with a feature of the same name stop the generation, as EMF reports them as an
+  error. A feature that is reached on two paths (`Attribute extends Named, Valued` with
+  `Valued extends Named`) counts once.
+- Generic supertypes (`eGenericSuperTypes`) are not supported yet. Those of an `.ecore` file are
+  ignored; in a package built in code, one that is missing from `eSuperTypes` stops the generation.
+
 All files are regenerated on every run; don't edit them. To customize a class, subclass its
 `Impl` class and pass a factory that creates your subclass to `LibraryPackageImpl.init(factory)`,
 before anything accesses `LibraryPackageImpl.eINSTANCE`.

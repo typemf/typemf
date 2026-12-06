@@ -1,7 +1,13 @@
 {% set superClass = superType(eClass) %}
 {% set ownFeatures = eClass.getEStructuralFeatures() %}
+{#- The Impl implements the features and operations of the supertypes after the first one too, whose
+    Impl it extends (see implementedFeatures). #}
+{% set features = implementedFeatures(eClass) %}
+{% set operations = implementedOperations(eClass) %}
 {% file "types/" + eClass.getName() + ".ts" %}
-{% if superClass %}{% set _ = useImport(superClass.getName(), "types", {foundational: false}) %}{% endif %}
+{% for s in eClass.getESuperTypes() %}
+{% set _ = useImport(s.getName(), "types", {foundational: false}) %}
+{% endfor %}
 {% for typeName in referencedApiTypes(ownFeatures, eClass.getName(), superClass.getName() if superClass else '') %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
@@ -10,7 +16,7 @@
 {% endfor %}
 
 {{ docComment(eClass) }}
-export interface {{ eClass.getName() }} extends {{ superClass.getName() if superClass else useImport("EObject", "types", {foundational: true}) }} {
+export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperTypes() %}{{ s.getName() }}{{ ", " if not loop.last }}{% else %}{{ useImport("EObject", "types", {foundational: true}) }}{% endfor %} {
 {% for feature in ownFeatures %}
 {{ docComment(feature, "  ") }}
 {% if feature.isMany() %}
@@ -32,10 +38,10 @@ export interface {{ eClass.getName() }} extends {{ superClass.getName() if super
 {% set _ = useImport("EStructuralFeature", "types", {foundational: true}) %}
 {% set _ = useImport(eClass.getName(), "types", {foundational: false}) %}
 {% set _ = useImport("get" + packageClassName(package) + "Ref", "impl", {file: packageClassName(package) + "Ref", foundational: false}) %}
-{% for typeName in referencedApiTypes(ownFeatures, eClass.getName()) %}
+{% for typeName in referencedApiTypes(features, eClass.getName()) %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
-{% for typeName in referencedOperationTypes(eClass.getEOperations(), eClass.getName()) %}
+{% for typeName in referencedOperationTypes(operations, eClass.getName()) %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
 {% if superClass %}
@@ -43,8 +49,8 @@ export interface {{ eClass.getName() }} extends {{ superClass.getName() if super
 {% else %}
 {% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
 {% endif %}
-{% if options['generate-ecore'] or hasStoredManyValuedFeature(ownFeatures) %}{% set _ = useImport("BasicEList", "impl", {foundational: true}) %}{% endif %}
-{% for feature in ownFeatures %}
+{% if options['generate-ecore'] or hasStoredManyValuedFeature(features) %}{% set _ = useImport("BasicEList", "impl", {foundational: true}) %}{% endif %}
+{% for feature in features %}
 {% if feature.isMany() %}
 {% set _ = useImport("EList", "types", {foundational: true}) %}
 {% endif %}
@@ -52,7 +58,7 @@ export interface {{ eClass.getName() }} extends {{ superClass.getName() if super
 
 {{ docComment(eClass) }}
 export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl") if superClass else "EObjectImpl" }} implements {{ eClass.getName() }} {
-{% for feature in ownFeatures %}
+{% for feature in features %}
 {% if feature.isMany() %}
   {#- Lazy: the eager form ("private readonly _{name} = new BasicEList(this,
       {Pkg}Impl.eINSTANCE.get{Class}_{Feature}())") looks up its own feature
@@ -74,7 +80,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   private _{{ feature.getName() }}Cache: BasicEList<{{ tsScalarType(feature) }}> | undefined;
 
   private get _{{ feature.getName() }}(): BasicEList<{{ tsScalarType(feature) }}> {
-    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, get{{ packageClassName(package) }}Ref().get{{ eClass.getName() }}_{{ ucfirst(feature.getName()) }}());
+    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, get{{ packageClassName(package) }}Ref().get{{ feature.getEContainingClass().getName() }}_{{ ucfirst(feature.getName()) }}());
     return this._{{ feature.getName() }}Cache;
   }
 {% else %}
@@ -172,7 +178,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     return get{{ packageClassName(package) }}Ref().get{{ eClass.getName() }}();
   }
 
-{% for feature in ownFeatures %}
+{% for feature in features %}
 {% set getter = featureGetter(feature) %}
 {% set setter = featureSetter(feature) %}
 {% if feature.isMany() %}
@@ -255,13 +261,13 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   }
 {% else %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
-    this.eSet(get{{ packageClassName(package) }}Ref().get{{ eClass.getName() }}_{{ ucfirst(feature.getName()) }}(), value);
+    this.eSet(get{{ packageClassName(package) }}Ref().get{{ feature.getEContainingClass().getName() }}_{{ ucfirst(feature.getName()) }}(), value);
   }
 {% endif %}
 {% endif %}
 {% endif %}
 {% endfor %}
-{% for group in groupOperationsByName(eClass.getEOperations()) %}
+{% for group in groupOperationsByName(operations) %}
 {% set op = group[0] %}
 {% if group.length == 1 and isBookkeepingOperation(op, eClass) %}
 {#- Skip entirely: real Ecore.ecore declares this operation for real
@@ -278,7 +284,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     each position, later positions optional when arities differ). Its body dispatches on the runtime
     arguments to the overload's own body (see overloadDispatch), or, when that is not possible or no
     overload has a body, is a single throwing stub saying why. #}
-{% set dispatch = overloadDispatch(group, eClass.getName()) %}
+{% set dispatch = overloadDispatch(group, op.getEContainingClass().getName()) %}
 {% for o in group %}
   {{ o.getName() }}({{ paramList(o) }}): {{ tsOperationReturnType(o) }};
 {% endfor %}
@@ -301,7 +307,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% endif %}
     }
 {% endfor %}
-    throw new Error('{{ eClass.getName() }}.{{ op.getName() }}(): no overload matches the given arguments.');
+    throw new Error('{{ op.getEContainingClass().getName() }}.{{ op.getName() }}(): no overload matches the given arguments.');
 {% endif %}
   }
 {% else %}
@@ -320,16 +326,15 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       real implementation on, rather than silently failing to compile or
       silently doing nothing. #}
   {{ op.getName() }}({{ paramList(op) }}): {{ tsOperationReturnType(op) }} {
-    throw new Error('{{ eClass.getName() }}.{{ op.getName() }}() has no `body` annotation - nothing to generate.');
+    throw new Error('{{ op.getEContainingClass().getName() }}.{{ op.getName() }}() has no `body` annotation - nothing to generate.');
   }
 {% endif %}
 {% endif %}
 {% endfor %}
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
-{% for feature in ownFeatures %}
+    switch (this.eDerivedStructuralFeatureID(feature)) {
+{% for feature in features %}
 {% if featureGetter(feature) or trivialDerivedFormula(feature) %}
       {#- Delegates to the real getter (custom body, or the pre-existing hard-coded formula)
           rather than reading the stored field directly - the field is either absent (a
@@ -337,30 +342,37 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
           returns (a formula feature): reading it directly here was the exact bug found and
           fixed for EClass.getEAllStructuralFeatures (getter said one thing, eGet said
           another) - fixed uniformly for every computed feature, not just that one. #}
-      case {{ feature.getFeatureID() }}: return this.{{ beanGetterName(feature) if not feature.isMany() else 'get' + ucfirst(feature.getName()) }}();
+      case {{ classFeatureID(eClass, feature) }}: return this.{{ beanGetterName(feature) if not feature.isMany() else 'get' + ucfirst(feature.getName()) }}();
 {% else %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }};
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }};
 {% endif %}
 {% endfor %}
+{# The reflective methods dispatch on the feature's ID in the object's class (the case labels come
+   from classFeatureID), -1 for a feature of another class. The class without a supertype throws for
+   it with EMF's messages: "not a valid feature" in eGet and eIsSet (eOpenGet, eOpenIsSet), "not a
+   valid changeable feature" in eSet and eUnset (eOpenSet, eOpenUnset). -#}
+{% if not superClass %}
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
+{% endif %}
       default:
 {% if superClass %}
         return super.eGet(feature);
 {% else %}
-        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
 {% endif %}
     }
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
-{% for feature in ownFeatures %}
+    switch (this.eDerivedStructuralFeatureID(feature)) {
+{% for feature in features %}
 {% if feature.isMany() %}
 {# As EMF: clear(), then addAll(). `value` is read after the clear, so eSet(f, eGet(f)) leaves
    the list empty. This comment and the new ones below strip the newline after them and are
    followed by a block tag, so they add no blank line to the output. -#}
 {% if not featureGetter(feature) %}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
         const list = this._{{ feature.getName() }};
         list.clear();
         list.addAll((value ?? []) as Iterable<{{ tsScalarType(feature) }}>);
@@ -372,7 +384,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     any other unknown feature id. A `set` annotation on one is flagged separately (see
     findFeatureAnnotationProblems) since many-valued features never have a setter anyway. #}
 {% elif featureSetter(feature) %}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
         this.set{{ ucfirst(feature.getName()) }}(value as {{ tsOptionalScalarType(feature) }});
         return;
       }
@@ -381,7 +393,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
    come after its last change (see EObjectImpl.eRunInChain). Here and in the attribute case below,
    the same value again changes nothing but still notifies, as EMF: a touch SET. -#}
 {% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
         const oldValue = this.eGet(feature);
         EObjectImpl.eRunInChain(() => {
           const wasSet = this.eIsSet(feature);
@@ -395,7 +407,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
         return;
       }
 {% elif not isReadOnlyFeature(feature) and not needsImplOnlySetter(feature) %}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
@@ -408,12 +420,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       }
 {% endif %}
 {% endfor %}
+{% if not superClass %}
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
+{% endif %}
       default:
 {% if superClass %}
         super.eSet(feature, value);
         return;
 {% else %}
-        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
 {% endif %}
     }
   }
@@ -428,7 +444,10 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       label below) and never actually needed the feature OBJECT for in
       the first place - only its ID. Ordinary callers (eSet, generated
       bean setters) are unaffected; they still pass a real feature and
-      get identical behavior. #}
+      get identical behavior. The number is the feature's ID in the
+      object's class (classFeatureID), not the declaring class's in Ids;
+      the bootstrap passes Ids (here and to eBootstrapList) because the
+      two are the same with single inheritance, as in Ecore. #}
 {#- The `value` parameter is only genuinely used when some case below assigns it, or when
     delegating to a superclass - for a class with no single-valued, non-computed features of
     its own AND no supertype (e.g. a classifier with only many-valued features, or none at
@@ -437,13 +456,13 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     the conventional ESLint argsIgnorePattern, ignores a leading underscore) avoids that
     without a `void value;` marker statement, which `no-meaningless-void-operator`-style lint
     rules flag as pointless. #}
-{% set valueParam = "value" if (singleValuedFeatures(ownFeatures).length > 0 or superClass) else "_value" %}
+{% set valueParam = "value" if (singleValuedFeatures(features).length > 0 or superClass) else "_value" %}
   eBasicSetValue(feature: EStructuralFeature | number, {{ valueParam }}: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
-{% for feature in singleValuedFeatures(ownFeatures) %}
+{% for feature in singleValuedFeatures(features) %}
 {% if not featureGetter(feature) %}
-      case {{ feature.getFeatureID() }}: this._{{ feature.getName() }} = {{ valueParam }} as {{ tsOptionalScalarType(feature) }}; return;
+      case {{ classFeatureID(eClass, feature) }}: this._{{ feature.getName() }} = {{ valueParam }} as {{ tsOptionalScalarType(feature) }}; return;
 {% endif %}
 {% endfor %}
       default:
@@ -461,9 +480,9 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   /** @internal The list of the many-valued feature `featureId`, for bootstrapping the package. */
   eBootstrapList(featureId: number): BasicEList<unknown> {
     switch (featureId) {
-{% for feature in ownFeatures %}
+{% for feature in features %}
 {% if feature.isMany() and not featureGetter(feature) %}
-      case {{ feature.getFeatureID() }}:
+      case {{ classFeatureID(eClass, feature) }}:
         this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this);
         return this._{{ feature.getName() }}Cache;
 {% endif %}
@@ -479,16 +498,15 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% endif %}
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
-{% for feature in ownFeatures %}
+    switch (this.eDerivedStructuralFeatureID(feature)) {
+{% for feature in features %}
 {% if feature.isMany() %}
 {% if featureGetter(feature) %}
       {#- No cache field to check (see the field-declaration block above) - call the getter
           and apply the SAME "not empty" test the field-backed shape below uses. #}
-      case {{ feature.getFeatureID() }}: return this.get{{ ucfirst(feature.getName()) }}().size() !== 0;
+      case {{ classFeatureID(eClass, feature) }}: return this.get{{ ucfirst(feature.getName()) }}().size() !== 0;
 {% else %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }}Cache !== undefined && this._{{ feature.getName() }}Cache.size() !== 0;
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }}Cache !== undefined && this._{{ feature.getName() }}Cache.size() !== 0;
 {% endif %}
 {% elif customBodyNeedsOwnField(feature) %}
       {#- A real backing field exists (see the field-declaration block above), but the getter may
@@ -501,49 +519,52 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
           all) has no field here to check, and belongs in the call-the-getter branch below
           instead; conflating the two broke exactly that case, found by running it. #}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
 {% else %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }} !== undefined;
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== undefined;
 {% endif %}
 {% elif featureGetter(feature) %}
       {#- No field to check - call the getter and apply the same default-value test below. #}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ feature.getFeatureID() }}: return this.{{ beanGetterName(feature) }}() !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return this.{{ beanGetterName(feature) }}() !== {{ primitiveDefaultValue(feature) }};
 {% else %}
-      case {{ feature.getFeatureID() }}: return this.{{ beanGetterName(feature) }}() !== undefined;
+      case {{ classFeatureID(eClass, feature) }}: return this.{{ beanGetterName(feature) }}() !== undefined;
 {% endif %}
 {% else %}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
 {% else %}
-      case {{ feature.getFeatureID() }}: return this._{{ feature.getName() }} !== undefined;
+      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== undefined;
 {% endif %}
 {% endif %}
 {% endfor %}
+{% if not superClass %}
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
+{% endif %}
       default:
 {% if superClass %}
         return super.eIsSet(feature);
 {% else %}
-        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
 {% endif %}
     }
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
-{% for feature in ownFeatures %}
+    switch (this.eDerivedStructuralFeatureID(feature)) {
+{% for feature in features %}
 {# A list through the getter, which creates a list never read: EMF's clear() then notifies an
    empty REMOVE_MANY. -#}
 {% if feature.isMany() and not featureGetter(feature) %}
-      case {{ feature.getFeatureID() }}: this._{{ feature.getName() }}.clear(); return;
+      case {{ classFeatureID(eClass, feature) }}: this._{{ feature.getName() }}.clear(); return;
 {% elif not feature.isMany() and featureUnsetter(feature) %}
 {# A feature's own custom unset body replaces the default below, notification included, as EMF's
    hand-written unsetEType() and the like, which call the setter with null. One operation, as a
    custom set body (see the setter above). -#}
 {% set _featureImports = registerBodyImports(feature) %}
 {% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
         EObjectImpl.eRunInChain(() => {
           {{ featureUnsetter(feature) | indent(10) }}
         });
@@ -555,7 +576,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
           ordinary field-backed feature is, resetting the raw field. A getter+setter pair that
           delegates entirely to a DIFFERENT feature has no field of its own here to reset - falls
           through to super/throw below instead, same as a getter-only feature. #}
-      case {{ feature.getFeatureID() }}: {
+      case {{ classFeatureID(eClass, feature) }}: {
 {# As EMF: an unsettable feature notifies UNSET, any other a SET to its default value. A
    reference runs as one operation (see the eSet case above). -#}
 {% if isEReference(feature) %}
@@ -589,12 +610,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {#- A feature with ONLY a custom getter (no custom setter) has no field to reset - omitted
     entirely, falls to super/throw, unless it has an `unset` body (see above). #}
 {% endfor %}
+{% if not superClass %}
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
+{% endif %}
       default:
 {% if superClass %}
         super.eUnset(feature);
         return;
 {% else %}
-        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`{{ eClass.getName() }} has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
 {% endif %}
     }
   }

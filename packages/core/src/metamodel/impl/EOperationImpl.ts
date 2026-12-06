@@ -102,8 +102,7 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10:
         return this._eContainingClass;
       case 11:
@@ -120,8 +119,7 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 11: {
         const list = this._eTypeParameters;
         list.clear();
@@ -156,7 +154,7 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 10:
         this._eContainingClass = value as EClass | undefined;
@@ -188,8 +186,7 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10:
         return this._eContainingClass !== undefined;
       case 11:
@@ -206,8 +203,7 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10: {
         EObjectImpl.eRunInChain(() => {
           const wasSet = this.eIsSet(feature);

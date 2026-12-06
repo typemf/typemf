@@ -8,6 +8,7 @@ import { importCollector, ImportLocation, locationOfPath } from './import-collec
 import {
   argList,
   beanGetterName,
+  classFeatureID,
   concreteEClassesOf,
   detailsEntries,
   runtimeAnnotations,
@@ -17,6 +18,8 @@ import {
   factoryClassName,
   findEClassByName,
   groupOperationsByName,
+  implementedFeatures,
+  implementedOperations,
   isEClass,
   isEDataType,
   isEEnum,
@@ -28,6 +31,7 @@ import {
   findUnresolvedCollisions,
   findFeatureAnnotationProblems,
   findOtherPackageSuperTypes,
+  findUnregisteredGenericSuperTypes,
   metaclassAccessorCollision,
   metaclassAccessorCollisionTypeNames,
   optionalParamList,
@@ -54,6 +58,7 @@ import {
   superType,
   superTypeChain,
   switchClassName,
+  switchSuperTypes,
   trivialDerivedFormula,
   tsFeatureType,
   tsOperationReturnType,
@@ -95,6 +100,7 @@ export const typescriptTemplateSet: TemplateSet = {
         (c) => `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}`
       ),
       ...findOtherPackageSuperTypes(pkg),
+      ...findUnregisteredGenericSuperTypes(pkg),
       ...findFeatureAnnotationProblems(pkg),
     ];
   },
@@ -131,6 +137,10 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('switchClassName', switchClassName);
     env.addGlobal('superType', superType);
     env.addGlobal('superTypeChain', superTypeChain);
+    env.addGlobal('implementedFeatures', implementedFeatures);
+    env.addGlobal('implementedOperations', implementedOperations);
+    env.addGlobal('classFeatureID', classFeatureID);
+    env.addGlobal('switchSuperTypes', switchSuperTypes);
     env.addGlobal('referencedApiTypes', referencedApiTypes);
     env.addGlobal('referencedOperationTypes', referencedOperationTypes);
     env.addGlobal('eClassesOf', eClassesOf);

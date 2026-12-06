@@ -1,3 +1,4 @@
+import { getEcorePackageRef } from '../impl/EcorePackageRef.js';
 import { Ids } from '../EcorePackage.js';
 import { EAnnotation } from '../types/EAnnotation.js';
 import { EAttribute } from '../types/EAttribute.js';
@@ -22,7 +23,13 @@ import { ETypedElement } from '../types/ETypedElement.js';
 
 export abstract class EcoreSwitch<T> {
   doSwitch(eObject: EObject): T | undefined {
-    switch (eObject.eClass().getClassifierID()) {
+    let eClass: EClass = eObject.eClass();
+    while (eClass.getEPackage() !== getEcorePackageRef()) {
+      const superTypes = eClass.getESuperTypes();
+      if (superTypes.isEmpty()) return this.defaultCase(eObject);
+      eClass = superTypes.get(0);
+    }
+    switch (eClass.getClassifierID()) {
       case Ids.EAttribute.self: {
         // EAttribute
         const result1 = this.caseEAttribute(eObject as EAttribute);
@@ -55,6 +62,16 @@ export abstract class EcoreSwitch<T> {
         if (result3 !== undefined) return result3;
         const result4 = this.caseEModelElement(eObject as EModelElement);
         if (result4 !== undefined) return result4;
+        return this.defaultCase(eObject);
+      }
+      case Ids.EClassifier.self: {
+        // EClassifier
+        const result1 = this.caseEClassifier(eObject as EClassifier);
+        if (result1 !== undefined) return result1;
+        const result2 = this.caseENamedElement(eObject as ENamedElement);
+        if (result2 !== undefined) return result2;
+        const result3 = this.caseEModelElement(eObject as EModelElement);
+        if (result3 !== undefined) return result3;
         return this.defaultCase(eObject);
       }
       case Ids.EDataType.self: {
@@ -96,6 +113,20 @@ export abstract class EcoreSwitch<T> {
       case Ids.EFactory.self: {
         // EFactory
         const result1 = this.caseEFactory(eObject as EFactory);
+        if (result1 !== undefined) return result1;
+        const result2 = this.caseEModelElement(eObject as EModelElement);
+        if (result2 !== undefined) return result2;
+        return this.defaultCase(eObject);
+      }
+      case Ids.EModelElement.self: {
+        // EModelElement
+        const result1 = this.caseEModelElement(eObject as EModelElement);
+        if (result1 !== undefined) return result1;
+        return this.defaultCase(eObject);
+      }
+      case Ids.ENamedElement.self: {
+        // ENamedElement
+        const result1 = this.caseENamedElement(eObject as ENamedElement);
         if (result1 !== undefined) return result1;
         const result2 = this.caseEModelElement(eObject as EModelElement);
         if (result2 !== undefined) return result2;
@@ -147,6 +178,28 @@ export abstract class EcoreSwitch<T> {
         if (result4 !== undefined) return result4;
         const result5 = this.caseEModelElement(eObject as EModelElement);
         if (result5 !== undefined) return result5;
+        return this.defaultCase(eObject);
+      }
+      case Ids.EStructuralFeature.self: {
+        // EStructuralFeature
+        const result1 = this.caseEStructuralFeature(eObject as EStructuralFeature);
+        if (result1 !== undefined) return result1;
+        const result2 = this.caseETypedElement(eObject as ETypedElement);
+        if (result2 !== undefined) return result2;
+        const result3 = this.caseENamedElement(eObject as ENamedElement);
+        if (result3 !== undefined) return result3;
+        const result4 = this.caseEModelElement(eObject as EModelElement);
+        if (result4 !== undefined) return result4;
+        return this.defaultCase(eObject);
+      }
+      case Ids.ETypedElement.self: {
+        // ETypedElement
+        const result1 = this.caseETypedElement(eObject as ETypedElement);
+        if (result1 !== undefined) return result1;
+        const result2 = this.caseENamedElement(eObject as ENamedElement);
+        if (result2 !== undefined) return result2;
+        const result3 = this.caseEModelElement(eObject as EModelElement);
+        if (result3 !== undefined) return result3;
         return this.defaultCase(eObject);
       }
       case Ids.EStringToStringMapEntry.self: {
