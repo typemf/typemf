@@ -19,9 +19,12 @@ class TestFactory extends EFactoryImpl {
   }
 }
 
+/** A data type with the instance class of Ecore's data type `name`, which it converts as (#110). */
 function dataType(name: string): EDataTypeImpl {
   const d = new EDataTypeImpl();
   d.setName(name);
+  const instanceClassName = EcorePackageImpl.eINSTANCE.getEClassifier(name)?.getInstanceClassName();
+  if (instanceClassName !== undefined) d.setInstanceClassName(instanceClassName);
   return d;
 }
 
@@ -47,7 +50,7 @@ describe('EFactoryImpl data type conversion', () => {
     expect(factory.createFromString(dataType('EBooleanObject'), 'false')).toBe(false);
 
     expect(factory.createFromString(dataType('EChar'), 'x')).toBe('x');
-    expect(factory.createFromString(dataType('ECharacterObject'), 'y')).toBe('y');
+    expect(factory.createFromString(dataType('ECharacterObject'), '121')).toBe('y');
 
     expect(factory.createFromString(dataType('EBigInteger'), '123456789012345678901234567890')).toBe(
       123456789012345678901234567890n
@@ -78,7 +81,7 @@ describe('EFactoryImpl data type conversion', () => {
       ['EDouble', 'x1'],
       ['EBigDecimal', '1,5'],
       ['EBoolean', 'yes'],
-      ['EChar', 'ab'],
+      ['EChar', ''],
       ['EDate', 'not a date'],
       ['EByteArray', 'ABC'],
     ] as const) {
@@ -123,10 +126,10 @@ describe('EFactoryImpl data type conversion', () => {
     expect(factory.convertToString(dataType('EString'), null)).toBeUndefined();
   });
 
-  it('converts EDate to an ISO 8601 string', () => {
+  it("converts EDate to EMF's first date format, in UTC", () => {
     const factory = new TestFactory();
     const date = new Date('2026-06-01T12:30:00.000Z');
-    expect(factory.convertToString(dataType('EDate'), date)).toBe('2026-06-01T12:30:00.000Z');
+    expect(factory.convertToString(dataType('EDate'), date)).toBe('2026-06-01T12:30:00.000+0000');
   });
 
   it('returns the literal unchanged for an unknown data type', () => {

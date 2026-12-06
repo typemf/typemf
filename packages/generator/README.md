@@ -114,7 +114,23 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 
 Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/emf/2002/Ecore`,
 `body` from `http://www.eclipse.org/emf/2002/GenModel`. An operation without a body throws when
-called. A data type without a `type` uses its `instanceClassName`, otherwise its name.
+called.
+
+A data type's TypeScript type is, in this order: its `type`; the `type` of Ecore's data type with
+the same Java class (`int` gives `EInt`'s `number`, `java.util.Date` `EDate`'s `Date`), imported
+from `@typemf/core` where that type has an import (`Resource`); its `instanceClassName`; its name.
+The Java class is the `instanceClassName`, or without one the class EMF derives from
+`instanceTypeName` (`int`, or `java.util.Map` for `java.util.Map<K, V>`). Some classes still give
+code that does not compile: `org.eclipse.emf.common.util.EList` and `java.lang.Class` (`EList`
+and `TypeScriptClass` need a type argument, which a data type of your own does not give) and
+`java.util.Map` (`EMap` is not exported by `@typemf/core`); give such a data type a `type`.
+
+A feature of a data type with a primitive Java class (`int`, `boolean`, `long`, `char`, …) is
+never `undefined` and starts at the class's zero, as in EMF's generated code (`0`, `false`, `0n`,
+`'\u0000'`), and one of a `boolean` gets an `is` getter (`isFlag()`), as `EBoolean`;
+`java.lang.Boolean` keeps `get`. The generated package sets each classifier's
+`instanceClassName` and `instanceTypeName`, which core reads for defaults and the conversion to
+and from text.
 
 A many-valued feature has no setter and is unset by clearing its list, so a `set` or `unset` on
 one is an error, and nothing is generated.

@@ -12,8 +12,9 @@ export interface EClassifier extends ENamedElement {
   /** The implementation class of the instances, if known. */
   getInstanceClass(): TypeScriptClass<unknown> | undefined;
   /**
-   * The value of an unset feature of this type, e.g. `0` for a numeric data type, `false` for
-   * `EBoolean` and `undefined` for a class.
+   * The value of an unset feature of this type: for a data type with a primitive instance class its
+   * zero (`0` for `int`, `false` for `boolean`, `0n` for `long`, `'\u0000'` for `char`), for an
+   * enum its first literal, otherwise `undefined`.
    */
   getDefaultValue(): unknown;
   /** Like `instanceClassName`, but may include type arguments. */

@@ -27,8 +27,10 @@ void EcorePackageImpl.eINSTANCE;
 function buildFixture() {
   const eString = new EDataTypeImpl();
   eString.setName('EString');
+  eString.setInstanceClassName('java.lang.String');
   const eInt = new EDataTypeImpl();
   eInt.setName('EInt');
+  eInt.setInstanceClassName('int');
 
   const bookClass = new EClassImpl();
   bookClass.setName('Book');

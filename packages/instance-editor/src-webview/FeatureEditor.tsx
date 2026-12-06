@@ -1,17 +1,7 @@
-import {
-  EClass,
-  EDataType,
-  EList,
-  EObject,
-  EReference,
-  EStructuralFeature,
-  isEClass,
-  isEDataType,
-  isEEnum,
-  isEReference,
-} from '@typemf/core';
+import { EClass, EList, EObject, EReference, EStructuralFeature, isEClass, isEEnum, isEReference } from '@typemf/core';
 import React, { useState } from 'react';
 import { canAddListValue, canReplaceListValue } from '../src/list-value-checks.js';
+import { characterInput, initialListValue, valueEditorKind } from '../src/value-editor-kind.js';
 import { displayLabel } from '../src/display-label.js';
 import { linkTargetType } from '../src/link-target-type.js';
 import { resolveHostObject, uriForId } from '../src/snapshot-serializer.js';
@@ -81,41 +71,6 @@ interface AttributeEditorProps {
   feature: EStructuralFeature;
 }
 
-/** The datatype's own name, not getInstanceClassName() - a real, confirmed gap: instanceClassName
- *  is undefined for every one of Ecore's own built-in datatypes (EBoolean, EInt, EString, all of
- *  them), never populated by the bootstrap at all. The datatype's own name is always real and
- *  reliable, well-known or not. */
-function dataTypeName(eType: unknown): string | undefined {
-  return isEDataType(eType as EDataType) ? (eType as EDataType).getName() : undefined;
-}
-
-const BOOLEAN_TYPE_NAMES = ['EBoolean', 'EBooleanObject'];
-const NUMERIC_TYPE_NAMES = [
-  'EInt',
-  'EIntegerObject',
-  'EDouble',
-  'EDoubleObject',
-  'EFloat',
-  'EFloatObject',
-  'EShort',
-  'EShortObject',
-  'EByte',
-  'EByteObject',
-];
-/** Integer types whose values are `bigint`. */
-const BIGINT_TYPE_NAMES = ['ELong', 'ELongObject', 'EBigInteger'];
-
-/** A reasonable, type-appropriate starting value for "+ Add" on a multi-valued attribute -
- *  false/0/'' rather than always an empty string regardless of type, a real, confirmed gap found
- *  investigating the same report that led to the checkbox/numeric fixes just above. */
-function defaultValueFor(typeName: string | undefined): unknown {
-  if (typeName && BOOLEAN_TYPE_NAMES.includes(typeName)) return false;
-  if (typeName && NUMERIC_TYPE_NAMES.includes(typeName)) return 0;
-  if (typeName && BIGINT_TYPE_NAMES.includes(typeName)) return 0n;
-  if (typeName === 'EBigDecimal') return '0';
-  return '';
-}
-
 /** One value's own editor widget, shared between the single- and multi-valued cases - the same
  *  checkbox/number/enum/text dispatch either way, just parameterized by value+onChange instead of
  *  reading/writing obj/feature directly, so ManyValuedAttributeEditor can use it once per row. */
@@ -128,9 +83,9 @@ function ValueEditor({
   value: unknown;
   onChange: (v: unknown) => void;
 }): React.JSX.Element {
-  const typeName = dataTypeName(eType);
+  const kind = valueEditorKind(eType);
 
-  if (isEEnum(eType)) {
+  if (kind === 'enum' && isEEnum(eType)) {
     return (
       <select
         className="feature-input"
@@ -154,7 +109,7 @@ function ValueEditor({
     );
   }
 
-  if (typeName && BOOLEAN_TYPE_NAMES.includes(typeName)) {
+  if (kind === 'checkbox') {
     return (
       <input
         className="feature-input feature-input-checkbox"
@@ -165,7 +120,7 @@ function ValueEditor({
     );
   }
 
-  if (typeName && NUMERIC_TYPE_NAMES.includes(typeName)) {
+  if (kind === 'number') {
     return (
       <input
         className="feature-input"
@@ -176,8 +131,22 @@ function ValueEditor({
     );
   }
 
-  if (typeName && BIGINT_TYPE_NAMES.includes(typeName)) {
+  if (kind === 'bigint') {
     return <BigIntInput value={typeof value === 'bigint' ? value : undefined} onChange={onChange} />;
+  }
+
+  if (kind === 'character') {
+    // One character; EMF's default U+0000 ("no character") shows as an empty field. Emptying the
+    // field gives it back for a char and unsets a java.lang.Character.
+    return (
+      <input
+        className="feature-input"
+        type="text"
+        maxLength={1}
+        value={typeof value === 'string' && value !== '\u0000' ? value : ''}
+        onChange={(e) => onChange(characterInput(eType, e.target.value))}
+      />
+    );
   }
 
   return (
@@ -233,7 +202,7 @@ function AttributeEditor({ obj, feature }: AttributeEditorProps): React.JSX.Elem
 function ManyValuedAttributeEditor({ obj, feature }: AttributeEditorProps): React.JSX.Element {
   const list = obj.eGet(feature) as EList<unknown>;
   const items = [...list];
-  const defaultValue = defaultValueFor(dataTypeName(feature.getEType()));
+  const defaultValue = initialListValue(feature.getEType());
   const canAdd = canAddListValue(list, feature, defaultValue);
 
   return (

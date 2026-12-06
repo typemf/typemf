@@ -11,6 +11,7 @@ import { EEnum } from '../types/EEnum';
 import { EObject } from '../types/EObject';
 import { TypeScriptClass } from '../types/TypeScriptClass';
 import { EObjectImpl } from './EObjectImpl';
+import { getEcoreDataType } from './metamodel-helpers.js';
 
 /** A type that typed elements refer to: a class or a data type. */
 export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
@@ -77,7 +78,8 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
           default:
             return undefined;
         }
-        switch (this.getName()) {
+        // As EMF: the zero of a primitive instance class; Ecore's data type of the same class says which.
+        switch (getEcoreDataType(this)?.getName()) {
           case 'EBoolean':
             return false;
           case 'EInt':
@@ -88,6 +90,8 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
             return 0;
           case 'ELong':
             return 0n;
+          case 'EChar':
+            return '\u0000';
           default:
             return undefined;
         }
@@ -119,7 +123,7 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
       case 'EEnum':
         return typeof object === 'string' && (this as unknown as EEnum).getEEnumLiteralByLiteral(object) !== undefined;
       default:
-        switch (this.getName()) {
+        switch (getEcoreDataType(this)?.getName()) {
           case 'EString':
           case 'EChar':
           case 'ECharacterObject':

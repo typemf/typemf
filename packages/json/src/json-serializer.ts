@@ -4,12 +4,14 @@ import {
   createFromString,
   createInstanceOf,
   EClass,
+  EClassifier,
   EList,
   EObject,
   EPackageRegistry,
   EReference,
   EStructuralFeature,
   createProxy,
+  getEcoreDataType,
   getProxyURI,
   isEDataType,
   resolveFragment,
@@ -240,15 +242,24 @@ function isReferenceFeature(feature: EStructuralFeature): feature is EReference 
 
 /**
  * The JSON form of an attribute value: strings, booleans and finite numbers other than `-0` as they
- * are, every other value (`-0`, a `bigint`, a `Date`, a byte array, ...) as the string the data
- * type's factory converts it to.
+ * are, a `Date` as ISO 8601 (`toISOString()`), and every other value (`-0`, a `bigint`, a
+ * character, a byte array, ...) as the string the data type's factory converts it to. A character
+ * is its code (`'A'` is `"65"`), as in XMI and EMF.
  */
 export function encodeAttributeValue(value: unknown, feature: EStructuralFeature): unknown {
-  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  const eType = feature.getEType();
+  if (typeof value === 'string' && !isCharacterType(eType)) return value;
+  if (typeof value === 'boolean') return value;
   // -0 goes through convertToString: JSON.stringify writes it as 0.
   if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0)) return value;
-  const eType = feature.getEType();
+  if (value instanceof Date) return value.toISOString();
   return eType && isEDataType(eType) ? convertToString(eType, value) : value;
+}
+
+/** Whether `eType` holds characters: `EChar`, `ECharacterObject` or a data type of their Java class. */
+function isCharacterType(eType: EClassifier | undefined): boolean {
+  const name = eType && getEcoreDataType(eType)?.getName();
+  return name === 'EChar' || name === 'ECharacterObject';
 }
 
 // ---------------------------------------------------------------------

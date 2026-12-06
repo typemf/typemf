@@ -142,6 +142,17 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 {% endif %}
 {% endmacro %}
 
+{#- A classifier's instanceClassName and instanceTypeName, where it declares them, as EMF's
+    initEDataType/initEClass: core decides a data type's default, conversion and isInstance by it. #}
+{% macro emitInstanceClass(targetExpr, classifier) %}
+{% if classifier.getInstanceClassName() !== undefined %}
+{{ bootstrapSet(targetExpr, "setInstanceClassName", "Ids.EClassifier.instanceClassName", jsString(classifier.getInstanceClassName())) -}}
+{% endif %}
+{% if classifier.getInstanceTypeName() !== undefined %}
+{{ bootstrapSet(targetExpr, "setInstanceTypeName", "Ids.EClassifier.instanceTypeName", jsString(classifier.getInstanceTypeName())) -}}
+{% endif %}
+{% endmacro %}
+
 {% macro emitAnnotations(targetExpr, element) %}
 {#- Mode-conditional for a real, structural reason, not just a different method name: self-hosting's
     generated EAnnotationImpl.ts (and, since the getDetails() migration, @typemf/core's own hand-written
@@ -237,6 +248,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     this._{{ classifier.getName() }} = new EClassImpl();
 {{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
     this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
 {% if classifier.isAbstract() %}
 {{ bootstrapSet("this._" + classifier.getName(), "setAbstract", "Ids.EClass.abstract", "true") }}
 {% endif %}
@@ -246,6 +258,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     this._{{ classifier.getName() }} = new EEnumImpl();
 {{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
     this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
 {% for literal in classifier.getELiterals() %}
     {
       const literal = new EEnumLiteralImpl();
@@ -274,6 +287,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     this._{{ classifier.getName() }} = new EDataTypeImpl();
 {{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
     this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
 {{ emitAnnotations("this._" + classifier.getName(), classifier) }}
 {{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this._" + classifier.getName()) }}
 {% endif %}

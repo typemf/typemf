@@ -539,6 +539,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EBigDecimal.eBasicSetValue(Ids.ENamedElement.name, 'EBigDecimal');
 
     this._EBigDecimal.setClassifierID(Ids.EBigDecimal.self);
+    this._EBigDecimal.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.math.BigDecimal');
 
     {
       const annotation = new EAnnotationImpl();
@@ -571,6 +572,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EBigInteger.eBasicSetValue(Ids.ENamedElement.name, 'EBigInteger');
 
     this._EBigInteger.setClassifierID(Ids.EBigInteger.self);
+    this._EBigInteger.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.math.BigInteger');
 
     {
       const annotation = new EAnnotationImpl();
@@ -603,6 +605,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EBoolean.eBasicSetValue(Ids.ENamedElement.name, 'EBoolean');
 
     this._EBoolean.setClassifierID(Ids.EBoolean.self);
+    this._EBoolean.eBasicSetValue(Ids.EClassifier.instanceClassName, 'boolean');
 
     {
       const annotation = new EAnnotationImpl();
@@ -635,6 +638,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EBooleanObject.eBasicSetValue(Ids.ENamedElement.name, 'EBooleanObject');
 
     this._EBooleanObject.setClassifierID(Ids.EBooleanObject.self);
+    this._EBooleanObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Boolean');
 
     {
       const annotation = new EAnnotationImpl();
@@ -673,6 +677,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EByte.eBasicSetValue(Ids.ENamedElement.name, 'EByte');
 
     this._EByte.setClassifierID(Ids.EByte.self);
+    this._EByte.eBasicSetValue(Ids.EClassifier.instanceClassName, 'byte');
 
     {
       const annotation = new EAnnotationImpl();
@@ -705,6 +710,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EByteArray.eBasicSetValue(Ids.ENamedElement.name, 'EByteArray');
 
     this._EByteArray.setClassifierID(Ids.EByteArray.self);
+    this._EByteArray.eBasicSetValue(Ids.EClassifier.instanceClassName, 'byte[]');
 
     {
       const annotation = new EAnnotationImpl();
@@ -737,6 +743,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EByteObject.eBasicSetValue(Ids.ENamedElement.name, 'EByteObject');
 
     this._EByteObject.setClassifierID(Ids.EByteObject.self);
+    this._EByteObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Byte');
 
     {
       const annotation = new EAnnotationImpl();
@@ -775,6 +782,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EChar.eBasicSetValue(Ids.ENamedElement.name, 'EChar');
 
     this._EChar.setClassifierID(Ids.EChar.self);
+    this._EChar.eBasicSetValue(Ids.EClassifier.instanceClassName, 'char');
 
     {
       const annotation = new EAnnotationImpl();
@@ -795,6 +803,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ECharacterObject.eBasicSetValue(Ids.ENamedElement.name, 'ECharacterObject');
 
     this._ECharacterObject.setClassifierID(Ids.ECharacterObject.self);
+    this._ECharacterObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Character');
 
     {
       const annotation = new EAnnotationImpl();
@@ -833,6 +842,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EDate.eBasicSetValue(Ids.ENamedElement.name, 'EDate');
 
     this._EDate.setClassifierID(Ids.EDate.self);
+    this._EDate.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.util.Date');
 
     {
       const annotation = new EAnnotationImpl();
@@ -853,6 +863,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EDiagnosticChain.eBasicSetValue(Ids.ENamedElement.name, 'EDiagnosticChain');
 
     this._EDiagnosticChain.setClassifierID(Ids.EDiagnosticChain.self);
+    this._EDiagnosticChain.eBasicSetValue(
+      Ids.EClassifier.instanceClassName,
+      'org.eclipse.emf.common.util.DiagnosticChain'
+    );
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EDiagnosticChain);
 
@@ -860,6 +874,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EDouble.eBasicSetValue(Ids.ENamedElement.name, 'EDouble');
 
     this._EDouble.setClassifierID(Ids.EDouble.self);
+    this._EDouble.eBasicSetValue(Ids.EClassifier.instanceClassName, 'double');
 
     {
       const annotation = new EAnnotationImpl();
@@ -892,6 +907,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EDoubleObject.eBasicSetValue(Ids.ENamedElement.name, 'EDoubleObject');
 
     this._EDoubleObject.setClassifierID(Ids.EDoubleObject.self);
+    this._EDoubleObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Double');
 
     {
       const annotation = new EAnnotationImpl();
@@ -930,6 +946,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEList.eBasicSetValue(Ids.ENamedElement.name, 'EEList');
 
     this._EEList.setClassifierID(Ids.EEList.self);
+    this._EEList.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.common.util.EList');
 
     {
       const annotation = new EAnnotationImpl();
@@ -974,6 +991,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnumerator.eBasicSetValue(Ids.ENamedElement.name, 'EEnumerator');
 
     this._EEnumerator.setClassifierID(Ids.EEnumerator.self);
+    this._EEnumerator.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.common.util.Enumerator');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1018,6 +1036,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFeatureMap.eBasicSetValue(Ids.ENamedElement.name, 'EFeatureMap');
 
     this._EFeatureMap.setClassifierID(Ids.EFeatureMap.self);
+    this._EFeatureMap.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.ecore.util.FeatureMap');
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EFeatureMap);
 
@@ -1025,6 +1044,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFeatureMapEntry.eBasicSetValue(Ids.ENamedElement.name, 'EFeatureMapEntry');
 
     this._EFeatureMapEntry.setClassifierID(Ids.EFeatureMapEntry.self);
+    this._EFeatureMapEntry.eBasicSetValue(
+      Ids.EClassifier.instanceClassName,
+      'org.eclipse.emf.ecore.util.FeatureMap$Entry'
+    );
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EFeatureMapEntry);
 
@@ -1032,6 +1055,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFloat.eBasicSetValue(Ids.ENamedElement.name, 'EFloat');
 
     this._EFloat.setClassifierID(Ids.EFloat.self);
+    this._EFloat.eBasicSetValue(Ids.EClassifier.instanceClassName, 'float');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1064,6 +1088,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFloatObject.eBasicSetValue(Ids.ENamedElement.name, 'EFloatObject');
 
     this._EFloatObject.setClassifierID(Ids.EFloatObject.self);
+    this._EFloatObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Float');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1102,6 +1127,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EInt.eBasicSetValue(Ids.ENamedElement.name, 'EInt');
 
     this._EInt.setClassifierID(Ids.EInt.self);
+    this._EInt.eBasicSetValue(Ids.EClassifier.instanceClassName, 'int');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1134,6 +1160,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EIntegerObject.eBasicSetValue(Ids.ENamedElement.name, 'EIntegerObject');
 
     this._EIntegerObject.setClassifierID(Ids.EIntegerObject.self);
+    this._EIntegerObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Integer');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1172,6 +1199,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EJavaClass.eBasicSetValue(Ids.ENamedElement.name, 'EJavaClass');
 
     this._EJavaClass.setClassifierID(Ids.EJavaClass.self);
+    this._EJavaClass.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Class');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1216,6 +1244,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EJavaObject.eBasicSetValue(Ids.ENamedElement.name, 'EJavaObject');
 
     this._EJavaObject.setClassifierID(Ids.EJavaObject.self);
+    this._EJavaObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Object');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1236,6 +1265,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ELong.eBasicSetValue(Ids.ENamedElement.name, 'ELong');
 
     this._ELong.setClassifierID(Ids.ELong.self);
+    this._ELong.eBasicSetValue(Ids.EClassifier.instanceClassName, 'long');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1268,6 +1298,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ELongObject.eBasicSetValue(Ids.ENamedElement.name, 'ELongObject');
 
     this._ELongObject.setClassifierID(Ids.ELongObject.self);
+    this._ELongObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Long');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1306,6 +1337,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EMap.eBasicSetValue(Ids.ENamedElement.name, 'EMap');
 
     this._EMap.setClassifierID(Ids.EMap.self);
+    this._EMap.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.util.Map');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1350,6 +1382,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EResource.eBasicSetValue(Ids.ENamedElement.name, 'EResource');
 
     this._EResource.setClassifierID(Ids.EResource.self);
+    this._EResource.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.ecore.resource.Resource');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1394,6 +1427,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EResourceSet.eBasicSetValue(Ids.ENamedElement.name, 'EResourceSet');
 
     this._EResourceSet.setClassifierID(Ids.EResourceSet.self);
+    this._EResourceSet.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.ecore.resource.ResourceSet');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1438,6 +1472,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EShort.eBasicSetValue(Ids.ENamedElement.name, 'EShort');
 
     this._EShort.setClassifierID(Ids.EShort.self);
+    this._EShort.eBasicSetValue(Ids.EClassifier.instanceClassName, 'short');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1470,6 +1505,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EShortObject.eBasicSetValue(Ids.ENamedElement.name, 'EShortObject');
 
     this._EShortObject.setClassifierID(Ids.EShortObject.self);
+    this._EShortObject.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.Short');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1508,6 +1544,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EString.eBasicSetValue(Ids.ENamedElement.name, 'EString');
 
     this._EString.setClassifierID(Ids.EString.self);
+    this._EString.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.lang.String');
 
     {
       const annotation = new EAnnotationImpl();
@@ -1540,6 +1577,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStringToStringMapEntry.eBasicSetValue(Ids.ENamedElement.name, 'EStringToStringMapEntry');
 
     this._EStringToStringMapEntry.setClassifierID(Ids.EStringToStringMapEntry.self);
+    this._EStringToStringMapEntry.eBasicSetValue(Ids.EClassifier.instanceClassName, 'java.util.Map$Entry');
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EStringToStringMapEntry);
 
@@ -1547,6 +1585,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETreeIterator.eBasicSetValue(Ids.ENamedElement.name, 'ETreeIterator');
 
     this._ETreeIterator.setClassifierID(Ids.ETreeIterator.self);
+    this._ETreeIterator.eBasicSetValue(Ids.EClassifier.instanceClassName, 'org.eclipse.emf.common.util.TreeIterator');
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._ETreeIterator);
 
@@ -1581,6 +1620,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EInvocationTargetException.eBasicSetValue(Ids.ENamedElement.name, 'EInvocationTargetException');
 
     this._EInvocationTargetException.setClassifierID(Ids.EInvocationTargetException.self);
+    this._EInvocationTargetException.eBasicSetValue(
+      Ids.EClassifier.instanceClassName,
+      'java.lang.reflect.InvocationTargetException'
+    );
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EInvocationTargetException);
 
