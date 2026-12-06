@@ -182,7 +182,7 @@ describe('DynamicEObjectImpl / DynamicEFactoryImpl', () => {
     books.add(book1);
     books.add(book2);
 
-    const all = library.eAllContents();
+    const all = [...library.eAllContents()];
     expect(all).toHaveLength(2);
     expect(all).toContain(book1);
     expect(all).toContain(book2);

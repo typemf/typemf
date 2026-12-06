@@ -500,7 +500,7 @@ describe('ResourceSet + Resource (via an in-memory fixture format)', () => {
       resolveFragment(fragment: string, roots: EObject[]): EObject | undefined {
         if (!fragment.startsWith('CUSTOM:')) return undefined;
         const index = Number(fragment.slice('CUSTOM:'.length));
-        return roots[0]?.eAllContents()[index];
+        return roots[0] ? [...roots[0].eAllContents()][index] : undefined;
       },
     };
     const factory: ResourceFactory = { createResource: (uri) => new ResourceImpl(uri, customSerializer) };

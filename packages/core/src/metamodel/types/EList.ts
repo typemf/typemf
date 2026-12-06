@@ -6,6 +6,8 @@
  * Such a list is unique, as in EMF, when its feature is a reference or an attribute with `unique`
  * set (the default): it takes an element only once. Reference lists are unique even when the
  * reference says `unique="false"`, as in EMF's generated code (EMF's dynamic objects honour it).
+ * As in EMF, a list whose opposite is single-valued can hold an object twice when the two ends
+ * were out of step (a proxy replaced at one end only): the other end adds without searching.
  * Elements are compared with `Object.is` (`===`, except that `NaN` equals `NaN` and `0` differs
  * from `-0`, as Java's `Double.equals` in EMF), so two `Date` objects with the same time are
  * different elements, unlike in EMF.

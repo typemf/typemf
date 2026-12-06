@@ -4,6 +4,7 @@ import { EClass } from './EClass.js';
 import { EList } from './EList.js';
 import { EStructuralFeature } from './EStructuralFeature.js';
 import { Notification } from './Notification.js';
+import { TreeIterator } from './TreeIterator.js';
 
 /**
  * The reflective interface of every model object, generated or dynamic. Generic tooling such as
@@ -32,8 +33,13 @@ export interface EObject {
    */
   eContents(): EList<EObject>;
 
-  /** Every object contained directly or indirectly, in depth-first pre-order. */
-  eAllContents(): EObject[];
+  /**
+   * Every object contained directly or indirectly, in depth-first pre-order, without this object,
+   * as a lazy walk: each object's children are read when the walk reaches them, as EMF does.
+   * `prune()` skips the children of the object returned last; `[...obj.eAllContents()]` gives an
+   * array.
+   */
+  eAllContents(): TreeIterator<EObject>;
 
   /**
    * The current value of `feature`. A many-valued feature returns its live list; changes to that

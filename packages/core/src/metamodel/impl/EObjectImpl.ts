@@ -6,6 +6,8 @@ import { EObject } from '../types/EObject.js';
 import { EReference } from '../types/EReference.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { Notification } from '../types/Notification.js';
+import { TreeIterator } from '../types/TreeIterator.js';
+import { AbstractTreeIterator, ChildIterator } from './AbstractTreeIterator.js';
 import { BasicEList } from './BasicEList.js';
 import { handOverNotification, runInNotificationChain } from './NotificationChain.js';
 import { UnmodifiableEList } from './UnmodifiableEList.js';
@@ -394,7 +396,8 @@ export abstract class EObjectImpl implements EObject {
       if (!isContainmentReference(feature)) continue;
       const value = this.eGet(feature);
       if (feature.isMany()) {
-        if (isEListOfEObject(value)) result.push(...value);
+        // One by one: a spread of a large list into push() exceeds the engine's argument limit.
+        if (isEListOfEObject(value)) for (const child of value) result.push(child);
       } else if (isEObject(value)) {
         result.push(value);
       }
@@ -402,13 +405,16 @@ export abstract class EObjectImpl implements EObject {
     return new UnmodifiableEList(result);
   }
 
-  eAllContents(): EObject[] {
-    const result: EObject[] = [];
-    for (const child of this.eContents()) {
-      result.push(child);
-      result.push(...child.eAllContents());
-    }
-    return result;
+  /**
+   * A lazy pre-order walk over everything this object contains, as EMF's: the children of an
+   * object are read as the walk reaches them (see `ContentsIterator`).
+   */
+  eAllContents(): TreeIterator<EObject> {
+    return new (class extends AbstractTreeIterator<EObject> {
+      protected getChildren(object: EObject): ChildIterator<EObject> {
+        return new ContentsIterator(object);
+      }
+    })(this);
   }
 
   eIsProxy(): boolean {
@@ -434,6 +440,66 @@ export abstract class EObjectImpl implements EObject {
 
 function isReference(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+/**
+ * The children of an object, across its containment features in feature order, as EMF's
+ * `EContentsEList.FeatureIteratorImpl`, which `eAllContents()` walks: a feature's value is read
+ * when the iterator reaches it, the size of its list is fixed then, and each child is read one
+ * ahead of the one returned. So a child added to the list being walked is not returned, one
+ * removed from it after it was read ahead still is, and one added to a later feature is returned.
+ */
+class ContentsIterator implements ChildIterator<EObject> {
+  private readonly features: EReference[];
+  private featureIndex = 0;
+  private list: EList<EObject> | undefined;
+  private listSize = 0;
+  private listIndex = 0;
+  /** The child read ahead, which {@link next} returns. */
+  private prepared: EObject | undefined;
+  private exhausted = false;
+
+  constructor(private readonly owner: EObject) {
+    this.features = owner.eClass().getEAllContainments().toArray();
+  }
+
+  hasNext(): boolean {
+    if (this.prepared) return true;
+    if (this.exhausted) return false;
+    if (this.list && this.listIndex < this.listSize) {
+      this.prepared = this.list.get(this.listIndex++);
+      return true;
+    }
+    this.list = undefined;
+    while (this.featureIndex < this.features.length) {
+      const feature = this.features[this.featureIndex++]!;
+      const value = this.owner.eGet(feature);
+      if (feature.isMany()) {
+        const list = value as EList<EObject>;
+        if (list.size() === 0) continue;
+        this.list = list;
+        this.listSize = list.size();
+        this.listIndex = 1;
+        this.prepared = list.get(0);
+        return true;
+      }
+      if (isEObject(value)) {
+        this.prepared = value;
+        return true;
+      }
+    }
+    this.exhausted = true;
+    return false;
+  }
+
+  next(): EObject {
+    if (!this.hasNext()) throw new Error('No more children');
+    const result = this.prepared!;
+    this.prepared = undefined;
+    // Reads the next child ahead, as EMF.
+    this.hasNext();
+    return result;
+  }
 }
 
 function isContainmentReference(feature: EStructuralFeature): feature is EReference {

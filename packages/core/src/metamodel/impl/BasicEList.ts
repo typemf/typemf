@@ -166,8 +166,14 @@ export class BasicEList<T> implements EList<T> {
     return item;
   }
 
+  /**
+   * Whether the list holds `item`. As EMF's `EcoreEList.contains`, a list of more than 4 elements
+   * answers for an object that is not a proxy without searching: a containment list by the
+   * object's container and containing feature, a list whose opposite is single-valued by the
+   * object's opposite. Any other list searches.
+   */
   contains(item: T): boolean {
-    return this.indexOf(item) !== -1;
+    return this.containsWithoutSearch(item) ?? this.indexOf(item) !== -1;
   }
 
   /** Compares with `Object.is`, as Java's `equals` does for numbers: `NaN` finds `NaN`, `0` not `-0`. */
@@ -208,11 +214,14 @@ export class BasicEList<T> implements EList<T> {
   }
 
   /**
-   * @internal Adds without containment, opposite or notification side effects. A reference list
-   * takes an element only once, as the opposite bookkeeping that calls this expects.
+   * @internal Adds without containment, opposite or notification side effects, for the other end
+   * of an opposite (`EObjectImpl.eInverseAdd`). A reference list takes an element only once, as
+   * that bookkeeping expects; a list with a single-valued opposite adds without checking, as EMF's
+   * `basicAdd`, since `item` only calls this when its own side changed to the owner, so it was not
+   * in the list.
    */
   basicAdd(item: T): void {
-    if (this.feature && isReference(this.feature) && this.contains(item)) return;
+    if (this.feature && isReference(this.feature) && this.containsBeforeOppositeAdd(this.feature, item)) return;
     this.items.push(item);
   }
 
@@ -247,6 +256,45 @@ export class BasicEList<T> implements EList<T> {
     return isReference(this.feature) || this.feature.isUnique();
   }
 
+  /**
+   * Whether the list holds `item`, answered as `contains` would without searching, or `undefined`
+   * if only a search can tell. As EMF's `EcoreEList.contains`, it relies on the object's container
+   * (containment list) or opposite (single-valued opposite) being set exactly while the object is
+   * in the list: lists and `EObjectImpl` set and clear them within one change, before anything
+   * may ask the list again (`eDidAdd`, `eDidRemove`, `eInverseAdd`, `eBasicMoveInto`).
+   */
+  private containsWithoutSearch(item: T): boolean | undefined {
+    const feature = this.feature;
+    if (!this.owner || !feature || !isReference(feature) || this.items.length <= 4) return undefined;
+    if (!isEObject(item) || item.eIsProxy()) return undefined;
+    if (feature.isContainment()) {
+      return item.eContainer() === this.owner && item.eContainingFeature() === feature;
+    }
+    const opposite = feature.getEOpposite();
+    if (!opposite || opposite.isMany()) return undefined;
+    // eGet() throws for an object without the opposite, which only a search can find.
+    if (!item.eClass().getEAllStructuralFeatures().contains(opposite)) return undefined;
+    const value = item.eGet(opposite);
+    if (value === this.owner) return true;
+    // A proxy may stand for the owner, as in EMF.
+    return isEObject(value) && value.eIsProxy() ? undefined : false;
+  }
+
+  /**
+   * Whether a reference list holds `item`, for `basicAdd`: the other end of an opposite adds
+   * `item` after it has set its own side. A containment list still sees the old container then,
+   * so it answers without searching. A list with a single-valued opposite would already see
+   * itself as `item`'s opposite; it does not hold `item`, since `item`'s side was another object
+   * before (`eSet` and generated setters touch the other end only when the value changes). A list
+   * with a many-valued opposite searches.
+   */
+  private containsBeforeOppositeAdd(feature: EReference, item: T): boolean {
+    if (feature.isContainment()) return this.contains(item);
+    const opposite = feature.getEOpposite();
+    if (opposite && !opposite.isMany()) return false;
+    return this.indexOf(item) !== -1;
+  }
+
   /** Runs `change` as one operation of the owner's model (see `EObjectImpl.eRunInChain`). */
   private inChain<R>(change: () => R): R {
     return this.owner ? runInNotificationChain(change) : change();
@@ -254,12 +302,17 @@ export class BasicEList<T> implements EList<T> {
 
   /**
    * The elements of `items` a unique list takes: those not in the list yet, each once, in their
-   * order, as EMF's `getNonDuplicates`.
+   * order, as EMF's `getNonDuplicates`. Takes time in proportion to the list and `items`; a
+   * single element is checked with `contains`.
    */
   private nonDuplicates(items: T[]): T[] {
+    if (items.length === 1) return this.contains(items[0] as T) ? [] : items;
+    const held = new SameValueSet(this.items);
+    const taken = new SameValueSet<T>([]);
     const result: T[] = [];
     for (const item of items) {
-      if (this.contains(item) || result.some((taken) => Object.is(taken, item))) continue;
+      if (held.has(item) || taken.has(item)) continue;
+      taken.add(item);
       result.push(item);
     }
     return result;
@@ -382,6 +435,35 @@ export class BasicEList<T> implements EList<T> {
 
 function isReference(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+function isEObject(value: unknown): value is EObject {
+  return typeof value === 'object' && value !== null && typeof (value as EObject).eContainer === 'function';
+}
+
+/**
+ * A set that compares with `Object.is`, as the list does: `NaN` equals `NaN`, `0` differs from
+ * `-0`. A `Set` takes `0` and `-0` as one value, so those two are kept as flags.
+ */
+class SameValueSet<T> {
+  private readonly values = new Set<T>();
+  private zero = false;
+  private minusZero = false;
+
+  constructor(items: Iterable<T>) {
+    for (const item of items) this.add(item);
+  }
+
+  has(item: T): boolean {
+    if (item !== 0) return this.values.has(item);
+    return Object.is(item, -0) ? this.minusZero : this.zero;
+  }
+
+  add(item: T): void {
+    if (item !== 0) this.values.add(item);
+    else if (Object.is(item, -0)) this.minusZero = true;
+    else this.zero = true;
+  }
 }
 
 /**

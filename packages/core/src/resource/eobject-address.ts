@@ -36,8 +36,9 @@ export function resolveFragment(fragment: string, roots: EObject[]): EObject | u
 function findByFullId(fullId: string, roots: EObject[]): EObject | undefined {
   for (const root of roots) {
     if (root.fullId() === fullId) return root;
-    const match = root.eAllContents().find((obj) => obj.fullId() === fullId);
-    if (match) return match;
+    for (const obj of root.eAllContents()) {
+      if (obj.fullId() === fullId) return obj;
+    }
   }
   return undefined;
 }
