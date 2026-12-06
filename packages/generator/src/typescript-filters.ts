@@ -12,8 +12,11 @@ import {
   EEnum,
   EGenericType,
   EModelElement,
+  ENamedElement,
+  EObjectImpl,
   EOperation,
   EPackage,
+  EPackageImpl,
   EStructuralFeature,
   ETypedElement,
   getEcoreDataType,
@@ -374,7 +377,11 @@ function tsBaseType(classifier: EClassifier | undefined): string {
 }
 
 function isEcoreClassifier(classifier: EClassifier): boolean {
-  return classifier.getEPackage()?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
+  return isEcorePackage(classifier.getEPackage());
+}
+
+function isEcorePackage(pkg: EPackage | undefined): boolean {
+  return pkg?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
 }
 
 /**
@@ -446,7 +453,7 @@ export function otherPackageClassifierExpr(classifier: EClassifier): string {
       foundational: false,
       from: otherPackageImport(pkg, 'impl', implName),
     });
-  return `${implName}.eINSTANCE.get${classifier.getName()}()`;
+  return `${implName}.eINSTANCE.${classifierAccessor(classifier)}()`;
 }
 
 export interface ResolvedDataTypeText {
@@ -1043,6 +1050,67 @@ export function typeGuardsClassName(pkg: EPackage): string {
 }
 
 /**
+ * The key of a feature's ID in its class's entry of the generated `Ids`: its name, with one more `_`
+ * when the name is one of the other keys (`self` is the classifier ID, `op<n>` an operation's) or
+ * `__proto__`, followed by any number of `_`, so that two features never get the same key.
+ */
+export function featureKey(feature: EStructuralFeature): string {
+  const name = feature.getName()!;
+  return /^(self|op\d+|__proto__)_*$/.test(name) ? `${name}_` : name;
+}
+
+/** The name of the generated object with the IDs: `Ids`, with a `_` as long as a class of `pkg` has the name. */
+export function idsName(pkg: EPackage): string {
+  let name = 'Ids';
+  while (findEClassByName(pkg, name)) name += '_';
+  return name;
+}
+
+/**
+ * The name of a classifier's accessor in its generated package class: `get<Name>`, or `get<Name>_`
+ * when core's EPackage has a method of that name, as EMF's `getName_()`. In Ecore itself, the
+ * accessor is an overload of that method instead (see metaclassAccessorCollision).
+ */
+export function classifierAccessor(classifier: EClassifier): string {
+  const accessor = `get${classifier.getName()}`;
+  return accessor in EPackageImpl.prototype && !isEcoreClassifier(classifier) ? `${accessor}_` : accessor;
+}
+
+/** The name of a feature's accessor in its generated package class. */
+export function featureAccessor(feature: EStructuralFeature): string {
+  return `get${feature.getEContainingClass()!.getName()}_${ucfirst(feature.getName()!)}`;
+}
+
+/**
+ * The private fields of the generated package class, by the element they hold: every classifier,
+ * feature, operation and parameter of `pkg`. A name that another element or core's EPackageImpl has
+ * gets a `_`. Operations are counted, not named, since they can be overloaded.
+ */
+export function packageFields(pkg: EPackage): Map<ENamedElement, string> {
+  const fields = new Map<ENamedElement, string>();
+  const taken = new Set<string>();
+  const inherited = new EPackageImpl();
+  const add = (element: ENamedElement, name: string): void => {
+    let field = name;
+    while (taken.has(field) || field in inherited) field += '_';
+    taken.add(field);
+    fields.set(element, field);
+  };
+  for (const classifier of pkg.getEClassifiers()) add(classifier, `_${classifier.getName()}`);
+  for (const classifier of pkg.getEClassifiers()) {
+    if (!isEClass(classifier)) continue;
+    for (const feature of classifier.getEStructuralFeatures())
+      add(feature, `_${classifier.getName()}_${feature.getName()}`);
+    for (const [n, operation] of [...classifier.getEOperations()].entries()) {
+      add(operation, `_${classifier.getName()}_op${n}`);
+      for (const [m, parameter] of [...operation.getEParameters()].entries())
+        add(parameter, `_${classifier.getName()}_op${n}_p${m}`);
+    }
+  }
+  return fields;
+}
+
+/**
  * The EClass's first supertype, whose `Impl` its generated `Impl` extends (as EMF's
  * `GenClass.getBaseGenClass()`), or undefined. The other supertypes are mixed in, see
  * {@link implementedFeatures}.
@@ -1173,23 +1241,18 @@ export function isBookkeepingOperation(op: EOperation, eClass: EClass): boolean 
  * (get{ClassifierName}(), generated directly on the package class for
  * every classifier the package declares) collides with a real EOperation
  * inherited by the package class from one of ITS OWN ancestors. Only
- * relevant when self-hosting - "EPackage" (the package class's own
- * superclass) is itself one of the metamodel's declared classifiers only
- * in that case; an ordinary metamodel never has this situation at all,
- * so this always returns undefined for one.
+ * relevant for Ecore itself, where "EPackage" (the package class's own
+ * superclass) is one of the metamodel's declared classifiers; always
+ * undefined for any other package, even one with a class of that name
+ * (see classifierAccessor).
  *
- * General by design, not hardcoded to specific names: real Ecore.ecore
+ * General by design, not hardcoded to specific names: Ecore.ecore
  * happens to have exactly two instances of this shape
  * (EModelElement.getEAnnotation(source), EPackage.getEClassifier(name)),
- * found by a systematic scan across every classifier's own+inherited
- * generated members, not by inspection - confirmed nothing else in the
- * real file collides this way (or any other way) - see NOTES.md. This
- * function exists so the SAME resolution automatically covers any future
- * metamodel with a classifier sharing a name with one of the package
- * class's own inherited operations, without needing another hardcoded
- * exclusion added by hand each time one is found.
+ * see NOTES.md.
  */
 export function metaclassAccessorCollision(classifierName: string, pkg: EPackage): EOperation | undefined {
+  if (!isEcorePackage(pkg)) return undefined;
   const ePackageClassifier = [...pkg.getEClassifiers()].find((c) => c.getName() === 'EPackage' && isEClass(c));
   if (!ePackageClassifier) return undefined;
   const accessorName = 'get' + classifierName;
@@ -1251,7 +1314,7 @@ export interface MemberCollision {
 }
 
 /**
- * Every classifier, feature, operation, parameter, and enum literal in `pkg` genuinely needs a name -
+ * The package, and every classifier, feature, operation, parameter, and enum literal in it, needs a name -
  * code generation cannot produce a meaningful `class {name} {}`/`get{name}()`/etc. for one that has
  * none (real Ecore.ecore's own `name` attribute is optional, matching real EMF, so this is a real,
  * reachable state, not a hypothetical one). Checked once, up front, via the same validate() hook every
@@ -1264,6 +1327,7 @@ export function findUnnamedElements(pkg: EPackage): string[] {
   const check = (element: { getName(): string | undefined }, kind: string, where: string): void => {
     if (element.getName() === undefined) problems.push(`${where}: a ${kind} with no name`);
   };
+  check(pkg, 'package', pkg.getNsURI() ?? '(this package)');
   for (const classifier of pkg.getEClassifiers()) {
     check(classifier, 'classifier', pkg.getName() ?? '(this package)');
     if (isEClass(classifier)) {
@@ -1286,9 +1350,109 @@ export function findUnnamedElements(pkg: EPackage): string[] {
   return problems;
 }
 
+/** A message for each name in `pkg` that is not an identifier, and so cannot be one in the generated code. */
+export function findInvalidNames(pkg: EPackage): string[] {
+  const problems: string[] = [];
+  const check = (element: ENamedElement, kind: string, where?: string): void => {
+    const name = element.getName();
+    if (name === undefined || /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name)) return;
+    problems.push(`${where === undefined ? '' : `${where}: `}the name of the ${kind} '${name}' is not an identifier`);
+  };
+  check(pkg, 'package');
+  for (const classifier of pkg.getEClassifiers()) {
+    const className = classifier.getName();
+    check(classifier, 'classifier');
+    if (isEClass(classifier)) {
+      for (const feature of classifier.getEStructuralFeatures()) check(feature, 'feature', className);
+      for (const operation of classifier.getEOperations()) {
+        check(operation, 'operation', className);
+        for (const parameter of operation.getEParameters())
+          check(parameter, 'parameter', `${className}.${operation.getName()}`);
+      }
+    } else if (isEEnum(classifier)) {
+      for (const literal of classifier.getELiterals()) check(literal, 'enum literal', className);
+    }
+  }
+  return problems;
+}
+
+/** Words that name nothing in a TypeScript module. */
+const RESERVED_WORDS = new Set(
+  (
+    'await break case catch class const continue debugger default delete do else enum export extends false finally ' +
+    'for function if implements import in instanceof interface let new null package private protected public return ' +
+    'static super switch this throw true try typeof var void while with yield'
+  ).split(' ')
+);
+
+/** Words that can't name an interface or enum, in addition to {@link RESERVED_WORDS}. */
+const TYPE_WORDS = new Set(
+  'any bigint boolean infer keyof never number object readonly string symbol undefined unique unknown'.split(' ')
+);
+
+/** Words that can't name a parameter, in addition to {@link RESERVED_WORDS}. */
+const PARAMETER_WORDS = new Set(['arguments', 'eval']);
+
+/** A message for each name in `pkg` that the code generated for it cannot have. */
+export function findReservedNames(pkg: EPackage): string[] {
+  const problems: string[] = [];
+  // Abstract in TypeScript only; its fields are those every generated class inherits.
+  const inherited = new (EObjectImpl as unknown as new () => object)();
+  const generatedTypes = [packageClassName(pkg), factoryClassName(pkg), switchClassName(pkg)];
+  const concreteClasses = concreteEClassesOf(pkg);
+  const enums = pkg.getEClassifiers().toArray().filter(isEEnum);
+  for (const classifier of [...enums, ...eClassesOf(pkg)]) {
+    const name = classifier.getName()!;
+    if (RESERVED_WORDS.has(name) || TYPE_WORDS.has(name)) problems.push(`${name}: the name is reserved in TypeScript`);
+    if (!isEClass(classifier)) continue;
+    if (
+      generatedTypes.includes(name) ||
+      (name === `${factoryClassName(pkg)}Impl` && concreteClasses.includes(classifier))
+    )
+      problems.push(`${name}: the name is that of a type generated for the package`);
+    for (const feature of classifier.getEStructuralFeatures()) {
+      // A computed feature has a field only if its body uses one (see eclass.njk).
+      const hasField = !featureGetter(feature) || (!feature.isMany() && customBodyNeedsOwnField(feature));
+      if (hasField && `_${feature.getName()}` in inherited)
+        problems.push(`${name}.${feature.getName()}: the name is that of a field every generated class inherits`);
+    }
+    for (const operation of classifier.getEOperations()) {
+      const operationName = `${name}.${operation.getName()}`;
+      if (operation.getName() === 'constructor' || operation.getName() === 'new')
+        problems.push(`${operationName}: the name of the operation is reserved in TypeScript`);
+      for (const parameter of operation.getEParameters()) {
+        if (RESERVED_WORDS.has(parameter.getName()!) || PARAMETER_WORDS.has(parameter.getName()!))
+          problems.push(
+            `${operationName}: the name of the parameter '${parameter.getName()}' is reserved in TypeScript`
+          );
+      }
+    }
+  }
+  return problems;
+}
+
+/** A message for each name that two accessors of the generated package class of `pkg` would have. */
+export function findAccessorCollisions(pkg: EPackage): string[] {
+  const sources = new Map<string, string[]>();
+  const add = (accessor: string, source: string): void => {
+    sources.set(accessor, [...(sources.get(accessor) ?? []), source]);
+  };
+  for (const classifier of pkg.getEClassifiers()) {
+    add(classifierAccessor(classifier), `the classifier ${classifier.getName()}`);
+    if (!isEClass(classifier)) continue;
+    for (const feature of classifier.getEStructuralFeatures())
+      add(featureAccessor(feature), `the feature ${classifier.getName()}.${feature.getName()}`);
+  }
+  return [...sources]
+    .filter(([, elements]) => elements.length > 1)
+    .map(
+      ([accessor, elements]) => `${packageClassName(pkg)}.${accessor}: the accessor of both ${elements.join(' and ')}`
+    );
+}
+
 export function findUnresolvedCollisions(pkg: EPackage): MemberCollision[] {
   const packageClassifierName = 'EPackage';
-  const isSelfHosting = [...pkg.getEClassifiers()].some((c) => c.getName() === packageClassifierName && isEClass(c));
+  const isSelfHosting = isEcorePackage(pkg);
   const classifiers = [...pkg.getEClassifiers()].filter(isEClass);
   const results: MemberCollision[] = [];
 

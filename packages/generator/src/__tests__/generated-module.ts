@@ -13,6 +13,8 @@ import { typescriptTemplateSet } from '../typescript-template-set.js';
 
 /** The code generated for a package, written to a temporary folder and transpiled. */
 export interface GeneratedModule {
+  /** The temporary folder. */
+  readonly dir: string;
   readonly files: GeneratedFile[];
   /** The content of the generated file `path`. */
   content(path: string): string;
@@ -44,6 +46,7 @@ export async function generateModule(pkg: EPackage, options: Record<string, unkn
     jsPaths.set(file.path, jsPath);
   }
   return {
+    dir,
     files,
     content: (path) => {
       const file = files.find((f) => f.path === path);

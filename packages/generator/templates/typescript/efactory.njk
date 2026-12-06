@@ -53,11 +53,11 @@ export class {{ factoryClassName(package) }}Impl extends {{ useImport("EFactoryI
   override create(eClass: {{ useImport("EClass", "types", {foundational: true}) }}): {{ useImport("EObject", "types", {foundational: true}) }} {
     switch (eClass.getClassifierID()) {
 {% for classifier in concreteEClassesOf(package) %}
-      case {{ useImport("Ids", "root", {file: packageClassName(package), foundational: false}) }}.{{ classifier.getName() }}.self:
+      case {{ useImport(idsName(package), "root", {file: packageClassName(package), foundational: false}) }}.{{ classifier.getName() }}.self:
         return this.create{{ classifier.getName() }}();
 {% endfor %}
 {% if eObject %}
-      case {{ useImport("Ids", "root", {file: packageClassName(package), foundational: false}) }}.EObject.self:
+      case {{ useImport(idsName(package), "root", {file: packageClassName(package), foundational: false}) }}.EObject.self:
         return this.createEObject();
 {% endif %}
       default:

@@ -80,7 +80,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   private _{{ feature.getName() }}Cache: BasicEList<{{ tsScalarType(feature) }}> | undefined;
 
   private get _{{ feature.getName() }}(): BasicEList<{{ tsScalarType(feature) }}> {
-    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, get{{ packageClassName(package) }}Ref().get{{ feature.getEContainingClass().getName() }}_{{ ucfirst(feature.getName()) }}());
+    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}());
     return this._{{ feature.getName() }}Cache;
   }
 {% else %}
@@ -175,7 +175,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% endif %}
 
   eClass(): {{ useImport("EClass", "types", {foundational: true}) }} {
-    return get{{ packageClassName(package) }}Ref().get{{ eClass.getName() }}();
+    return get{{ packageClassName(package) }}Ref().{{ classifierAccessor(eClass) }}();
   }
 
 {% for feature in features %}
@@ -261,7 +261,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   }
 {% else %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
-    this.eSet(get{{ packageClassName(package) }}Ref().get{{ feature.getEContainingClass().getName() }}_{{ ucfirst(feature.getName()) }}(), value);
+    this.eSet(get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}(), value);
   }
 {% endif %}
 {% endif %}

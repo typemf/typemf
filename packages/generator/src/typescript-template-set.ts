@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import type { ENamedElement } from '@typemf/core';
 import type nunjucks from 'nunjucks';
 import { TemplateSet } from './template-set.js';
 import { typescriptOptionsSchema } from './typescript-options-schema.js';
@@ -9,6 +10,7 @@ import {
   argList,
   beanGetterName,
   classFeatureID,
+  classifierAccessor,
   concreteEClassesOf,
   detailsEntries,
   runtimeAnnotations,
@@ -17,8 +19,12 @@ import {
   eClassesOf,
   ecoreEObjectOf,
   factoryClassName,
+  featureAccessor,
+  featureKey,
+  findAccessorCollisions,
   findEClassByName,
   groupOperationsByName,
+  idsName,
   implementedFeatures,
   implementedOperations,
   isEClass,
@@ -28,6 +34,8 @@ import {
   isOptional,
   isClassifierDerived,
   isBookkeepingOperation,
+  findInvalidNames,
+  findReservedNames,
   findUnnamedElements,
   findUnresolvedCollisions,
   findFeatureAnnotationProblems,
@@ -52,6 +60,7 @@ import {
   overloadDispatch,
   registerBodyImports,
   packageClassName,
+  packageFields,
   paramList,
   primitiveDefaultValue,
   referencedApiTypes,
@@ -96,8 +105,12 @@ export const typescriptTemplateSet: TemplateSet = {
   baseFolder: join(packageRoot, 'templates', 'typescript'),
   validate(pkg, options): string[] {
     beginGeneration(pkg, options);
+    // The other checks need names that can be used.
+    const unusableNames = [...findUnnamedElements(pkg), ...findInvalidNames(pkg)];
+    if (unusableNames.length > 0) return unusableNames;
     return [
-      ...findUnnamedElements(pkg),
+      ...findReservedNames(pkg),
+      ...findAccessorCollisions(pkg),
       ...findUnresolvedCollisions(pkg).map(
         (c) => `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}`
       ),
@@ -142,6 +155,12 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('implementedFeatures', implementedFeatures);
     env.addGlobal('implementedOperations', implementedOperations);
     env.addGlobal('classFeatureID', classFeatureID);
+    env.addGlobal('classifierAccessor', classifierAccessor);
+    env.addGlobal('featureAccessor', featureAccessor);
+    env.addGlobal('featureKey', featureKey);
+    env.addGlobal('idsName', idsName);
+    const fields = packageFields(pkg);
+    env.addGlobal('packageField', (element: ENamedElement) => fields.get(element));
     env.addGlobal('switchSuperTypes', switchSuperTypes);
     env.addGlobal('referencedApiTypes', referencedApiTypes);
     env.addGlobal('referencedOperationTypes', referencedOperationTypes);
