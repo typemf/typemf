@@ -189,6 +189,30 @@ describe('loadEcorePackage - references to Ecore classifiers', () => {
     expect(content('impl/LibraryPackageImpl.ts')).toContain('setEType(EcorePackageImpl.eINSTANCE.getEString())');
   });
 
+  it("keeps Ecore's EObject as the type of a reference (#87)", async () => {
+    const path = join(dir, 'anyref.ecore');
+    await writeFile(
+      path,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="anyref" nsURI="https://example.org/anyref" nsPrefix="anyref">
+  <eClassifiers xsi:type="ecore:EClass" name="Holder">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="anything" upperBound="-1"
+        eType="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="owned" containment="true">
+      <eType xsi:type="ecore:EClass" href="http://www.eclipse.org/emf/2002/Ecore#//EObject"/>
+    </eStructuralFeatures>
+  </eClassifiers>
+</ecore:EPackage>`,
+      'utf-8'
+    );
+
+    const holder = (await loadEcorePackage(path)).getEClassifier('Holder') as EClass;
+
+    expect(holder.getEStructuralFeature('anything')!.getEType()).toBe(EcorePackageImpl.eINSTANCE.getEObject());
+    expect(holder.getEStructuralFeature('owned')!.getEType()).toBe(EcorePackageImpl.eINSTANCE.getEObject());
+  });
+
   it('throws for a reference to a classifier outside this package and Ecore', async () => {
     const path = join(dir, 'library.ecore');
     await writeFile(

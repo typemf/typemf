@@ -48,12 +48,8 @@ import {
  * name, off whatever meta-schema classifier each dynamic object happens
  * to be an instance of).
  *
- * A classifier named "EObject" in the source graph (present only so
- * "#//EObject" fragments resolve during parsing - see
- * ecore-meta-schema.ts) is deliberately NOT converted into a real
- * classifier here: any reference to it becomes `undefined` on the real
- * side, matching the generator's own existing convention for a classifier
- * with no explicit type (which already means "real @typemf/core EObject").
+ * Ecore's own EObject is converted as any other class. A user's class named "EObject" is not: a
+ * reference to it gets no type, which the generator reads as @typemf/core's EObject.
  *
  * `foreignClassifier` maps a proxy into another .ecore file to the typed classifier it stands for
  * (see loadEcorePackage); without it, only this package's and Ecore's classifiers can be referenced.
@@ -68,10 +64,11 @@ export function convertDynamicEcoreToTyped(
   realPkg.setNsPrefix(byName<string>(dynamicPkg, 'nsPrefix') ?? '');
   copyAnnotations(dynamicPkg, realPkg);
 
+  const isEcore = realPkg.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
   const dynamicClassifiers = listByName(dynamicPkg, 'eClassifiers');
 
-  // dynamic classifier instance -> real classifier (EObject-named ones map
-  // to undefined - see doc comment).
+  // dynamic classifier instance -> real classifier (a user's class named
+  // EObject maps to undefined - see doc comment).
   const classifierMap = new Map<EObject, EClassifier | undefined>();
   // dynamic feature instance -> real feature (for eOpposite wiring, a
   // second pass after every feature on every class already exists).
@@ -86,7 +83,7 @@ export function convertDynamicEcoreToTyped(
   for (const dyn of dynamicClassifiers) {
     const kind = dyn.eClass().getName();
     const name = byName<string>(dyn, 'name') ?? '';
-    if (name === 'EObject') {
+    if (name === 'EObject' && !isEcore) {
       classifierMap.set(dyn, undefined);
       continue;
     }
@@ -113,8 +110,8 @@ export function convertDynamicEcoreToTyped(
   /**
    * The real classifier a dynamic classifier reference denotes: one of this package's own, one of
    * another file's (see `foreignClassifier`), or, for a proxy into Ecore (e.g.
-   * `http://www.eclipse.org/emf/2002/Ecore#//EString`), Ecore's own. Ecore's EObject maps to
-   * undefined, like a local one.
+   * `http://www.eclipse.org/emf/2002/Ecore#//EString`), Ecore's own. A class of this package
+   * named EObject maps to undefined, unless this package is Ecore.
    */
   function classifierOf(dynClassifier: EObject): EClassifier | undefined {
     if (classifierMap.has(dynClassifier)) return classifierMap.get(dynClassifier);
@@ -124,7 +121,6 @@ export function convertDynamicEcoreToTyped(
     const ecore = EcorePackageImpl.eINSTANCE;
     if (uri && uri.trimFragment().toString() === ecore.getNsURI()) {
       const fragment = uri.getFragment() ?? '';
-      if (fragment === '//EObject') return undefined;
       const resolved = resolveAgainstPackage(ecore, fragment);
       if (isEClassifier(resolved)) return resolved;
     }
@@ -147,11 +143,10 @@ export function convertDynamicEcoreToTyped(
 
   /**
    * A real EGenericType mirroring a dynamic one, recursively: its
-   * classifier and type parameter (each only if set AND resolvable - an
-   * EObject-bound reference resolves to undefined here, the same
-   * documented loss as anywhere else EObject is dropped, so it reads as
-   * "unbound"), and every type argument in order (an argument with
-   * neither is Ecore's `<eTypeArguments/>`: unbound).
+   * classifier and type parameter (each only if set AND resolvable - a
+   * user's class named EObject resolves to undefined, so a reference to it
+   * reads as "unbound"), and every type argument in order (an argument
+   * with neither is Ecore's `<eTypeArguments/>`: unbound).
    */
   function convertGenericType(dynGeneric: EObject): EGenericType {
     const gt = new EGenericTypeImpl();
@@ -206,7 +201,9 @@ export function convertDynamicEcoreToTyped(
       if (byName<boolean>(dyn, 'interface')) c.setInterface(true);
       for (const dynSuper of listByName(dyn, 'eSuperTypes')) {
         const realSuper = classifierOf(dynSuper);
-        if (realSuper) c.getESuperTypes().add(realSuper as EClass);
+        // Ecore's EObject is left out: every generated class extends it, and the generator supports
+        // no supertypes of another package.
+        if (realSuper && !isEcoreEObject(realSuper)) c.getESuperTypes().add(realSuper as EClass);
       }
     }
   }
@@ -275,6 +272,13 @@ export function convertDynamicEcoreToTyped(
         if (typeof paramUpperBound === 'number') param.setUpperBound(paramUpperBound);
         op.getEParameters().add(param);
       }
+      // Only Ecore's own (EObject.eInvoke); the exceptions of a user's operations are not converted.
+      if (isEcore) {
+        for (const dynException of listByName(dynOp, 'eExceptions')) {
+          const exception = classifierOf(dynException);
+          if (exception) op.getEExceptions().add(exception);
+        }
+      }
       realClass.getEOperations().add(op);
     }
   }
@@ -320,6 +324,13 @@ export function convertDynamicEcoreToTyped(
   }
 
   return realPkg;
+}
+
+/** Whether `classifier` is Ecore's own EObject, not a user's class of that name. */
+function isEcoreEObject(classifier: EClassifier): boolean {
+  return (
+    classifier.getName() === 'EObject' && classifier.getEPackage()?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI()
+  );
 }
 
 /**

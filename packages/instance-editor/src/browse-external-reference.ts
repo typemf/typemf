@@ -11,13 +11,13 @@ const BROWSE_ITEM = { label: '$(folder-opened) Browse for a file...' };
 
 /**
  * "Link external..." - the cross-document counterpart to handleReferenceCandidatesRequest's own
- * "search the current document" (see its own reasoning for the shared isSuperTypeOf logic this
+ * "search the current document" (see its own reasoning for the shared isInstance logic this
  * mirrors). Offers every file already loaded for the document (such as the targets of its
  * references into other files) and every package registered in the document's own resourceSet
  * (Ecore itself, plus anything the typemf.ecoreMappings setting dynamically registered at
  * activation) as a source alongside browsing the filesystem for any file type a reader is
  * registered for, since both are just a different root to search with
- * the exact same isSuperTypeOf walk - see findTypeCompatibleObjectsInPackage. Lets either picker's
+ * the exact same isInstance walk - see findTypeCompatibleObjectsInPackage. Lets either picker's
  * own cancel stand for "no candidates" too (returned as `{ candidateIds: [], cancelled: true }`),
  * rather than an error - dismissing a picker is a completely ordinary, expected outcome, not a
  * failure.

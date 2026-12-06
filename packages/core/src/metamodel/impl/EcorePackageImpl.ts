@@ -130,6 +130,46 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
   private readonly _EModelElement_op0_p0: EParameterImpl;
   private readonly _ENamedElement: EClassImpl;
   private readonly _ENamedElement_name: EAttributeImpl;
+  private readonly _EObject: EClassImpl;
+
+  private readonly _EObject_op0: EOperationImpl;
+
+  private readonly _EObject_op1: EOperationImpl;
+
+  private readonly _EObject_op2: EOperationImpl;
+
+  private readonly _EObject_op3: EOperationImpl;
+
+  private readonly _EObject_op4: EOperationImpl;
+
+  private readonly _EObject_op5: EOperationImpl;
+
+  private readonly _EObject_op6: EOperationImpl;
+
+  private readonly _EObject_op7: EOperationImpl;
+
+  private readonly _EObject_op8: EOperationImpl;
+
+  private readonly _EObject_op9: EOperationImpl;
+  private readonly _EObject_op9_p0: EParameterImpl;
+
+  private readonly _EObject_op10: EOperationImpl;
+  private readonly _EObject_op10_p0: EParameterImpl;
+  private readonly _EObject_op10_p1: EParameterImpl;
+
+  private readonly _EObject_op11: EOperationImpl;
+  private readonly _EObject_op11_p0: EParameterImpl;
+  private readonly _EObject_op11_p1: EParameterImpl;
+
+  private readonly _EObject_op12: EOperationImpl;
+  private readonly _EObject_op12_p0: EParameterImpl;
+
+  private readonly _EObject_op13: EOperationImpl;
+  private readonly _EObject_op13_p0: EParameterImpl;
+
+  private readonly _EObject_op14: EOperationImpl;
+  private readonly _EObject_op14_p0: EParameterImpl;
+  private readonly _EObject_op14_p1: EParameterImpl;
   private readonly _EOperation: EClassImpl;
   private readonly _EOperation_eContainingClass: EReferenceImpl;
   private readonly _EOperation_eTypeParameters: EReferenceImpl;
@@ -413,6 +453,13 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     }
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._ENamedElement);
+
+    this._EObject = new EClassImpl();
+    this._EObject.eBasicSetValue(Ids.ENamedElement.name, 'EObject');
+
+    this._EObject.setClassifierID(Ids.EObject.self);
+
+    this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EObject);
 
     this._EOperation = new EClassImpl();
     this._EOperation.eBasicSetValue(Ids.ENamedElement.name, 'EOperation');
@@ -1797,6 +1844,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EAnnotation_contents = new EReferenceImpl();
     this._EAnnotation_contents.eBasicSetValue(Ids.ENamedElement.name, 'contents');
 
+    this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
     this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -1827,6 +1876,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EAnnotation_references = new EReferenceImpl();
     this._EAnnotation_references.eBasicSetValue(Ids.ENamedElement.name, 'references');
+
+    this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
 
     this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4615,6 +4666,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op0 = new EOperationImpl();
     this._EFactory_op0.eBasicSetValue(Ids.ENamedElement.name, 'create');
 
+    this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
     this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4784,6 +4837,436 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EModelElement.eBootstrapList(Ids.EClass.eOperations).add(this._EModelElement_op0);
 
+    this._EObject_op0 = new EOperationImpl();
+    this._EObject_op0.eBasicSetValue(Ids.ENamedElement.name, 'eClass');
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op0.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op0.setOperationID(Ids.EObject.op0);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op0);
+
+    this._EObject_op1 = new EOperationImpl();
+    this._EObject_op1.eBasicSetValue(Ids.ENamedElement.name, 'eIsProxy');
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op1.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op1.setOperationID(Ids.EObject.op1);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op1);
+
+    this._EObject_op2 = new EOperationImpl();
+    this._EObject_op2.eBasicSetValue(Ids.ENamedElement.name, 'eResource');
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EResource);
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op2.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op2.setOperationID(Ids.EObject.op2);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op2);
+
+    this._EObject_op3 = new EOperationImpl();
+    this._EObject_op3.eBasicSetValue(Ids.ENamedElement.name, 'eContainer');
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op3.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op3.setOperationID(Ids.EObject.op3);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op3);
+
+    this._EObject_op4 = new EOperationImpl();
+    this._EObject_op4.eBasicSetValue(Ids.ENamedElement.name, 'eContainingFeature');
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op4.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op4.setOperationID(Ids.EObject.op4);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op4);
+
+    this._EObject_op5 = new EOperationImpl();
+    this._EObject_op5.eBasicSetValue(Ids.ENamedElement.name, 'eContainmentFeature');
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op5.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op5.setOperationID(Ids.EObject.op5);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op5);
+
+    this._EObject_op6 = new EOperationImpl();
+    this._EObject_op6.eBasicSetValue(Ids.ENamedElement.name, 'eContents');
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op6.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op6.setOperationID(Ids.EObject.op6);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op6);
+
+    this._EObject_op7 = new EOperationImpl();
+    this._EObject_op7.eBasicSetValue(Ids.ENamedElement.name, 'eAllContents');
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.eType, this._ETreeIterator);
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op7.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op7.setOperationID(Ids.EObject.op7);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op7);
+
+    this._EObject_op8 = new EOperationImpl();
+    this._EObject_op8.eBasicSetValue(Ids.ENamedElement.name, 'eCrossReferences');
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op8.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op8.setOperationID(Ids.EObject.op8);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op8);
+
+    this._EObject_op9 = new EOperationImpl();
+    this._EObject_op9.eBasicSetValue(Ids.ENamedElement.name, 'eGet');
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op9.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op9.setOperationID(Ids.EObject.op9);
+    this._EObject_op9_p0 = new EParameterImpl();
+    this._EObject_op9_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op9);
+
+    this._EObject_op9.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op9_p0);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op9);
+
+    this._EObject_op10 = new EOperationImpl();
+    this._EObject_op10.eBasicSetValue(Ids.ENamedElement.name, 'eGet');
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op10.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op10.setOperationID(Ids.EObject.op10);
+    this._EObject_op10_p0 = new EParameterImpl();
+    this._EObject_op10_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op10);
+
+    this._EObject_op10.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op10_p0);
+
+    this._EObject_op10_p1 = new EParameterImpl();
+    this._EObject_op10_p1.eBasicSetValue(Ids.ENamedElement.name, 'resolve');
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op10);
+
+    this._EObject_op10.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op10_p1);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op10);
+
+    this._EObject_op11 = new EOperationImpl();
+    this._EObject_op11.eBasicSetValue(Ids.ENamedElement.name, 'eSet');
+
+    this._EObject_op11.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op11.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op11.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op11.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op11.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op11.setOperationID(Ids.EObject.op11);
+    this._EObject_op11_p0 = new EParameterImpl();
+    this._EObject_op11_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op11);
+
+    this._EObject_op11.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op11_p0);
+
+    this._EObject_op11_p1 = new EParameterImpl();
+    this._EObject_op11_p1.eBasicSetValue(Ids.ENamedElement.name, 'newValue');
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op11);
+
+    this._EObject_op11.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op11_p1);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op11);
+
+    this._EObject_op12 = new EOperationImpl();
+    this._EObject_op12.eBasicSetValue(Ids.ENamedElement.name, 'eIsSet');
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op12.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op12.setOperationID(Ids.EObject.op12);
+    this._EObject_op12_p0 = new EParameterImpl();
+    this._EObject_op12_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op12);
+
+    this._EObject_op12.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op12_p0);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op12);
+
+    this._EObject_op13 = new EOperationImpl();
+    this._EObject_op13.eBasicSetValue(Ids.ENamedElement.name, 'eUnset');
+
+    this._EObject_op13.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op13.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op13.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op13.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op13.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op13.setOperationID(Ids.EObject.op13);
+    this._EObject_op13_p0 = new EParameterImpl();
+    this._EObject_op13_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op13);
+
+    this._EObject_op13.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op13_p0);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op13);
+
+    this._EObject_op14 = new EOperationImpl();
+    this._EObject_op14.eBasicSetValue(Ids.ENamedElement.name, 'eInvoke');
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op14.eBasicSetValue(Ids.EOperation.eContainingClass, this._EObject);
+
+    this._EObject_op14.setOperationID(Ids.EObject.op14);
+    this._EObject_op14_p0 = new EParameterImpl();
+    this._EObject_op14_p0.eBasicSetValue(Ids.ENamedElement.name, 'operation');
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op14);
+
+    this._EObject_op14.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op14_p0);
+
+    this._EObject_op14_p1 = new EParameterImpl();
+    this._EObject_op14_p1.eBasicSetValue(Ids.ENamedElement.name, 'arguments');
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.ordered, true);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.unique, true);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.EParameter.eOperation, this._EObject_op14);
+
+    this._EObject_op14.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op14_p1);
+
+    this._EObject_op14.eBootstrapList(Ids.EOperation.eExceptions).add(this._EInvocationTargetException);
+
+    this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op14);
+
     this._EOperation_op0 = new EOperationImpl();
     this._EOperation_op0.eBasicSetValue(Ids.ENamedElement.name, 'getOperationID');
 
@@ -4932,6 +5415,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EModelElement.eBasicSetValue(Ids.EClassifier.ePackage, this);
 
     this._ENamedElement.eBasicSetValue(Ids.EClassifier.ePackage, this);
+
+    this._EObject.eBasicSetValue(Ids.EClassifier.ePackage, this);
 
     this._EOperation.eBasicSetValue(Ids.EClassifier.ePackage, this);
 
@@ -5246,6 +5731,9 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
   }
   getENamedElement_Name(): EAttribute {
     return this._ENamedElement_name;
+  }
+  getEObject(): EClass {
+    return this._EObject;
   }
   getEOperation(): EClass {
     return this._EOperation;

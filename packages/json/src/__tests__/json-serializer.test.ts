@@ -2,7 +2,9 @@ import {
   createInstanceOf,
   createProxy,
   DynamicEFactoryImpl,
+  EAnnotation,
   EAttributeImpl,
+  EClass,
   EClassImpl,
   EcorePackageImpl,
   EDataType,
@@ -176,6 +178,33 @@ describe('JsonSerializer', () => {
     expect(resolved.eIsProxy()).toBe(false);
     expect(resolved.eGet(titleAttr)).toBe('Dune');
     expect(freshSet.getResources()).toHaveLength(2);
+  });
+
+  it("loads a reference typed Ecore's EObject into another document (#87)", async () => {
+    const converter = new InMemoryUriConverter();
+    const put = (uri: string, roots: unknown[]) =>
+      converter.writeBinary(
+        URI.parse(uri),
+        new TextEncoder().encode(
+          JSON.stringify({ $namespaces: { ecore: EcorePackageImpl.eINSTANCE.getNsURI() }, $roots: roots })
+        )
+      );
+    await put('mem:/annotation.json', [
+      { $eClass: { namespace: 'ecore', name: 'EAnnotation' }, references: [{ $ref: 'node.json#/0' }] },
+    ]);
+    await put('mem:/node.json', [{ $eClass: { namespace: 'ecore', name: 'EClass' }, name: 'Node' }]);
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(EcorePackageImpl.eINSTANCE);
+
+    const resource = (await rs.getResource(URI.parse('mem:/annotation.json'), true))!;
+    expect(resource.getErrors()).toEqual([]);
+    const references = (resource.getContents().get(0) as EAnnotation).getReferences();
+    expect(references.size()).toBe(1);
+    expect(references.get(0).eIsProxy()).toBe(true);
+    expect(references.get(0).eClass().getName()).toBe('EObject');
+
+    expect((await rs.resolveAll(resource)).map((u) => u.error.message)).toEqual([]);
+    expect((references.get(0) as EClass).getName()).toBe('Node');
   });
 
   it('keeps references between documents working after their folder is moved', async () => {

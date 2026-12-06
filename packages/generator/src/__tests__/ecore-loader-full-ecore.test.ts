@@ -101,15 +101,11 @@ describe('loading Ecore.ecore', () => {
   });
 
   describe('classifiers', () => {
-    it('has 19 EClasses (without EObject) and 33 EDataTypes', () => {
-      expect(pkg.getEClassifiers().size()).toBe(52);
+    it('has 20 EClasses and 33 EDataTypes', () => {
+      expect(pkg.getEClassifiers().size()).toBe(53);
     });
 
-    it('leaves out EObject', () => {
-      expect(pkg.getEClassifier('EObject')).toBeUndefined();
-    });
-
-    it.each(ECLASS_NAMES.filter((n) => n !== 'EObject'))('has the EClass %s', (name) => {
+    it.each(ECLASS_NAMES)('has the EClass %s', (name) => {
       const classifier = pkg.getEClassifier(name);
       expect(classifier).toBeDefined();
       expect(classifier!.getName()).toBe(name);
@@ -125,10 +121,36 @@ describe('loading Ecore.ecore', () => {
   });
 
   describe('feature counts match the file', () => {
-    it.each(ECLASS_NAMES.filter((n) => n !== 'EObject'))('%s', (name) => {
+    it.each(ECLASS_NAMES)('%s', (name) => {
       const expectedCount = countOwnFeaturesInRawFile(rawXml, name);
       const classifier = pkg.getEClassifier(name) as EClass;
       expect(classifier.getEStructuralFeatures().size()).toBe(expectedCount);
+    });
+  });
+
+  describe('EObject', () => {
+    it('is a concrete class at index 10, with its 15 operations', () => {
+      const c = pkg.getEClassifier('EObject') as EClass;
+      expect(pkg.getEClassifiers().map((other) => other.getName())[10]).toBe('EObject');
+      expect(c.isAbstract()).toBe(false);
+      expect(c.isInterface()).toBe(false);
+      expect(c.getEOperations().map((op) => op.getName())).toEqual([
+        'eClass',
+        'eIsProxy',
+        'eResource',
+        'eContainer',
+        'eContainingFeature',
+        'eContainmentFeature',
+        'eContents',
+        'eAllContents',
+        'eCrossReferences',
+        'eGet',
+        'eGet',
+        'eSet',
+        'eIsSet',
+        'eUnset',
+        'eInvoke',
+      ]);
     });
   });
 
@@ -222,15 +244,15 @@ describe('loading Ecore.ecore', () => {
       expect(eAnnotationsRef.getEOpposite()).toBe(eModelElementRef);
     });
 
-    it('declares "contents" and "references" without eType, since they are typed EObject', () => {
+    it('declares "contents" and "references", typed EObject', () => {
       const c = pkg.getEClassifier('EAnnotation') as EClass;
       const contents = c.getEStructuralFeature('contents') as EReference;
       const references = c.getEStructuralFeature('references') as EReference;
       expect(contents.isContainment()).toBe(true);
       expect(contents.isMany()).toBe(true);
-      expect(contents.getEType()).toBeUndefined();
+      expect(contents.getEType()).toBe(pkg.getEClassifier('EObject'));
       expect(references.isContainment()).toBe(false);
-      expect(references.getEType()).toBeUndefined();
+      expect(references.getEType()).toBe(pkg.getEClassifier('EObject'));
     });
 
     it('carries its "WellFormedSourceURI" constraint annotation', () => {
@@ -283,7 +305,7 @@ describe('loading Ecore.ecore', () => {
         if ('getEStructuralFeatures' in (c as EClassifier)) realClassCount++;
         else dataTypeCount++;
       }
-      expect(realClassCount).toBe(19);
+      expect(realClassCount).toBe(20);
       expect(dataTypeCount).toBe(33);
     });
   });

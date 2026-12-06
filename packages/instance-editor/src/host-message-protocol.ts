@@ -246,8 +246,8 @@ export function isCreateChildError(message: unknown): message is CreateChildErro
 /**
  * Sent by the webview for the reference picker (a NON-containment reference - "pick an existing
  * object", as opposed to CreateChildRequest's "create a brand new one") - every object currently
- * in this document whose own class is typeId or one of its subtypes (isSuperTypeOf's own
- * reflexive semantics - see concreteSubtypesOf's own confirmed reasoning), found by walking the
+ * in this document that is an instance of typeId or one of its subtypes (see
+ * findTypeCompatibleObjects), found by walking the
  * document's own real containment tree, host-side (eAllContents() - only meaningful there; the
  * webview's own reconstructed objects never form a connected tree themselves - see
  * AncestorChainRequest's own reasoning for the same underlying fact).

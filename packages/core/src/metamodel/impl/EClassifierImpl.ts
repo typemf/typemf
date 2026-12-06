@@ -119,7 +119,10 @@ export class EClassifierImpl extends ENamedElementImpl implements EClassifier {
   isInstance(object: unknown): boolean {
     switch (this.eClass().getName()) {
       case 'EClass':
-        return object instanceof EObjectImpl && (this as unknown as EClass).isSuperTypeOf((object as EObject).eClass());
+        if (!(object instanceof EObjectImpl)) return false;
+        // As EMF: every object is an instance of Ecore's EObject, which is no supertype in the metamodel.
+        if ((this as EClassifier) === getEcorePackageRef().getEObject()) return true;
+        return (this as unknown as EClass).isSuperTypeOf((object as EObject).eClass());
       case 'EEnum':
         return typeof object === 'string' && (this as unknown as EEnum).getEEnumLiteralByLiteral(object) !== undefined;
       default:

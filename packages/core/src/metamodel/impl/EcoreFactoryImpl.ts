@@ -1,3 +1,4 @@
+import { DynamicEObjectImpl } from './DynamicEObjectImpl.js';
 import { EAnnotationImpl } from './EAnnotationImpl.js';
 import { EAttributeImpl } from './EAttributeImpl.js';
 import { EClassImpl } from './EClassImpl.js';
@@ -82,6 +83,9 @@ export class EcoreFactoryImpl extends EFactoryImpl implements EcoreFactory {
   createETypeParameter(): ETypeParameter {
     return new ETypeParameterImpl();
   }
+  createEObject(): EObject {
+    return new DynamicEObjectImpl(getEcorePackageRef().getEObject());
+  }
 
   override create(eClass: EClass): EObject {
     switch (eClass.getClassifierID()) {
@@ -113,6 +117,8 @@ export class EcoreFactoryImpl extends EFactoryImpl implements EcoreFactory {
         return this.createEGenericType();
       case Ids.ETypeParameter.self:
         return this.createETypeParameter();
+      case Ids.EObject.self:
+        return this.createEObject();
       default:
         return super.create(eClass);
     }

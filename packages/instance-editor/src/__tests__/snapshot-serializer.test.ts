@@ -12,7 +12,9 @@ import {
   EList,
   EObject,
   EPackageImpl,
+  EReference,
   EReferenceImpl,
+  getProxyURI,
   ResourceSetImpl,
   URI,
   UriConverter,
@@ -177,6 +179,35 @@ describe('SnapshotSerializer', () => {
     const [firstBook] = [...books];
 
     expect(firstBook!.eIsProxy()).toBe(true); // never fetched - still a proxy, exactly as designed
+  });
+
+  it('rebuilds the references and contents of an annotation, which are typed EObject (#87)', async () => {
+    const { bookClass } = buildFixture();
+    const annotation = EcoreFactoryImpl.eINSTANCE.createEAnnotation();
+    bookClass.getEAnnotations().add(annotation);
+    annotation.getReferences().add(bookClass);
+    const child = EcoreFactoryImpl.eINSTANCE.createEAnnotation();
+    annotation.getContents().add(child);
+
+    const hostIds = new ObjectIdMap();
+    const converter = new FakeHostUriConverter();
+    converter.set(hostIds.idFor(annotation), encodeSnapshot(snapshotObject(annotation, hostIds)));
+
+    const webviewResourceSet = new ResourceSetImpl();
+    registerHostProtocol(webviewResourceSet.getResourceFactoryRegistry(), new WebviewObjectRegistry());
+    webviewResourceSet.getUriConverterRegistry().register(converter);
+
+    const resource = await webviewResourceSet.getResource(uriForId(hostIds.idFor(annotation)), true);
+    const rebuilt = resource!.getContents().get(0);
+    const urisOf = (feature: EReference) =>
+      (rebuilt.eGet(feature) as EList<EObject>).map((o) => getProxyURI(o)?.toString());
+
+    expect(urisOf(EcorePackageImpl.eINSTANCE.getEAnnotation_References())).toEqual([
+      uriForId(hostIds.idFor(bookClass)).toString(),
+    ]);
+    expect(urisOf(EcorePackageImpl.eINSTANCE.getEAnnotation_Contents())).toEqual([
+      uriForId(hostIds.idFor(child)).toString(),
+    ]);
   });
 
   it('rebuilds duplicates the host keeps in a unique attribute and a reference list', async () => {

@@ -1,4 +1,15 @@
-import { DynamicEFactoryImpl, EClassImpl, EcorePackageImpl, EPackageImpl, EReferenceImpl } from '@typemf/core';
+import {
+  DynamicEFactoryImpl,
+  EClassImpl,
+  EcoreFactoryImpl,
+  EcorePackageImpl,
+  ENamedElement,
+  EPackageImpl,
+  EReferenceImpl,
+  ResourceImpl,
+  URI,
+} from '@typemf/core';
+import { XmiSerializer } from '@typemf/xmi';
 import { describe, expect, it } from 'vitest';
 import { findTypeCompatibleObjectsInPackage } from '../find-type-compatible-objects.js';
 import { ObjectIdMap } from '../object-id-map.js';
@@ -45,6 +56,50 @@ describe('findTypeCompatibleObjectsInPackage', () => {
     const candidateIds = findTypeCompatibleObjectsInPackage(pkg, EcorePackageImpl.eINSTANCE.getEReference(), objectIds);
 
     expect(candidateIds.map((id) => objectIds.objectFor(id))).toEqual([booksRef]);
+  });
+
+  it("finds every object for Ecore's EObject in a package of a resource (#87)", () => {
+    const { pkg, libraryClass, bookClass, booksRef } = buildFixture();
+    new ResourceImpl(URI.parse('mem:/library.ecore'), new XmiSerializer()).getContents().add(pkg);
+    const objectIds = new ObjectIdMap();
+
+    const candidateIds = findTypeCompatibleObjectsInPackage(pkg, EcorePackageImpl.eINSTANCE.getEObject(), objectIds);
+
+    const found = candidateIds.map((id) => objectIds.objectFor(id) as ENamedElement);
+    expect(found.map((o) => o.getName())).toEqual([pkg, libraryClass, booksRef, bookClass].map((o) => o.getName()));
+  });
+
+  it('finds only what a document can refer to in a package without a resource, such as Ecore (#87)', async () => {
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const objectIds = new ObjectIdMap();
+
+    const found = findTypeCompatibleObjectsInPackage(ecore, ecore.getEObject(), objectIds).map((id) =>
+      objectIds.objectFor(id)!
+    );
+
+    const kinds = new Set(found.map((o) => o.eClass().getName()));
+    expect([...kinds].sort()).toEqual(['EAttribute', 'EClass', 'EDataType', 'EOperation', 'EReference']);
+    expect(found.includes(ecore.getEObject())).toBe(true);
+    expect(findTypeCompatibleObjectsInPackage(ecore, ecore.getEParameter(), objectIds)).toEqual([]);
+
+    const { pkg } = buildFixture();
+    const annotation = EcoreFactoryImpl.eINSTANCE.createEAnnotation();
+    annotation.getReferences().addAll(found);
+    pkg.getEAnnotations().add(annotation);
+    const serializer = new XmiSerializer();
+    const document = new ResourceImpl(URI.parse('mem:/library.ecore'), serializer);
+    document.getContents().add(pkg);
+    const xmi = new TextDecoder().decode(await serializer.serialize([pkg], document));
+    expect(xmi).toContain('http://www.eclipse.org/emf/2002/Ecore#//EObject/eInvoke');
+  });
+
+  it("finds only its own instances for a user's class named EObject (#87)", () => {
+    const { pkg } = buildFixture();
+    const own = new EClassImpl();
+    own.setName('EObject');
+    pkg.getEClassifiers().add(own);
+
+    expect(findTypeCompatibleObjectsInPackage(pkg, own, new ObjectIdMap())).toEqual([]);
   });
 
   it('returns nothing for a type nothing in the package matches', () => {
