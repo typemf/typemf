@@ -1,5 +1,25 @@
 # instance-editor
 
+## 0.13.0
+
+### Patch Changes
+
+- [#105](https://github.com/typemf/typemf/pull/105) [`c510168`](https://github.com/typemf/typemf/commit/c510168803a29066039834b426f20f02d6b5fbbf) Thanks [@bergerbd](https://github.com/bergerbd)! - `Notification.wasSet` of an `ADD` is now `false` when the list was empty before the add, also on the opposite end of a reference and in a container's list when a child's back-pointer is set, as in EMF; before, it was always `true`. A `SET` in a list (`EList.set()`) now has `wasSet` `false` when it replaces the feature's default value (`null` without a `defaultValueLiteral`), unless the feature is unsettable, as in EMF. `EStructuralFeature.getDefaultValue()` of a many-valued feature with a `defaultValueLiteral` now returns the literal's value, as in EMF; before, it was `undefined`. A `defaultValueLiteral` that is not a value of the feature's type now gives `undefined`, as in EMF, instead of throwing, and so does a literal on a data type that is not serializable. In the Instance Editor, opening an `.ecore` attribute whose default value literal is not a value of its type no longer fails.
+
+- [#113](https://github.com/typemf/typemf/pull/113) [`d0bc56a`](https://github.com/typemf/typemf/commit/d0bc56af958ab052607b604d95f6d95bb98b71a6) Thanks [@bergerbd](https://github.com/bergerbd)! - The Instance Editor picks the field of an attribute by its data type's Java class, so a data type with `instanceClassName="int"` gets a number field and one with `boolean` a checkbox, as `EInt` and `EBoolean` do. A character attribute gets a field for one character; emptying it gives `'\u0000'` for a `char` and unsets a `java.lang.Character`. Attributes of such data types show and save their values as numbers, booleans and characters, not as text, and "+ Add" on a character list starts with EMF's default `'\u0000'`, shown as an empty field.
+
+- [#107](https://github.com/typemf/typemf/pull/107) [`3d221cc`](https://github.com/typemf/typemf/commit/3d221cc323908f49e760af045be3bb6be9c8c4ca) Thanks [@bergerbd](https://github.com/bergerbd)! - An unresolved reference into the document itself is shown by its fragment (`#//@books.9`), or by the document's file name when it has none, instead of with the document's file name in front.
+
+- [#111](https://github.com/typemf/typemf/pull/111) [`8443182`](https://github.com/typemf/typemf/commit/8443182c049c7790bd37d1242ef76e322efb459f) Thanks [@bergerbd](https://github.com/bergerbd)! - The Instance Editor shows an unset attribute of a model with its default value, as EMF's editors do: `0` for a number, `false` for a boolean, the first literal of an enum, the `defaultValueLiteral` where the metamodel declares one. Setting an attribute to its default value unsets it, so it is not saved, unless the attribute is `unsettable`.
+
+- [#96](https://github.com/typemf/typemf/pull/96) [`de5ddc3`](https://github.com/typemf/typemf/commit/de5ddc3f2d5f88dbfde8975b397eb38f5c3486d7) Thanks [@PandaHUN777](https://github.com/PandaHUN777)! - Opening an object through an opposite reference no longer duplicates it or changes its position in the Instance Editor's reference list.
+
+- [#104](https://github.com/typemf/typemf/pull/104) [`aa2dbd8`](https://github.com/typemf/typemf/commit/aa2dbd8f8b47b67e5477a517153079ecd5109ade) Thanks [@bergerbd](https://github.com/bergerbd)! - Editing or removing an entry of a list that holds a value twice changes that entry in the saved document. Before, the document lost the first entry with the same value instead, and saved the list in another order. The remove button of a many-valued attribute removes the entry it is on, not the first one with its value. Changing an entry is one undo step instead of two.
+
+- [#92](https://github.com/typemf/typemf/pull/92) [`74d43d5`](https://github.com/typemf/typemf/commit/74d43d5e7008915371cf1bc268fa6e36fce8dc47) Thanks [@bergerbd](https://github.com/bergerbd)! - Opening or adding an object in the Instance Editor no longer removes it from the document. Opening an annotation, an object with a reference to its container (such as a book's `library`), or a feature reached by following a reference used to remove it from its container, mark the document as changed, and lose it on the next save. **+ Add** removed such a new annotation or book again right after creating it. The properties panel no longer lists references to the container, as in EMF's generated editors; the tree shows the relation.
+
+- [#99](https://github.com/typemf/typemf/pull/99) [`a553d1d`](https://github.com/typemf/typemf/commit/a553d1d68b641278336338fac8328c4fd46bb8cb) Thanks [@bergerbd](https://github.com/bergerbd)! - A many-valued attribute with `unique` set refuses a value it already holds. While you type a value that another entry holds, the entry shows it marked and does not save it, so you can type on; it goes back to the saved value when you leave the field. "+ Add" is disabled while the list already holds the default value. Lists that hold a duplicate, as loaded from a file, are shown and undone as they are.
+
 ## 0.12.0
 
 ### Minor Changes

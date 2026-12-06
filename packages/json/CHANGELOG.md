@@ -1,5 +1,21 @@
 # @typemf/json
 
+## 0.13.0
+
+### Patch Changes
+
+- [#113](https://github.com/typemf/typemf/pull/113) [`d0bc56a`](https://github.com/typemf/typemf/commit/d0bc56af958ab052607b604d95f6d95bb98b71a6) Thanks [@bergerbd](https://github.com/bergerbd)! - A character (`EChar`, `ECharacterObject`, or a data type of the class `char` or `java.lang.Character`) is written as its code (`"65"` for `'A'`), as in XMI and EMF. A document saved before with a letter (`"A"`) still loads. One saved before with a digit as a character (`"5"` for `'5'`) loads as the character with code 5 (U+0005), without a warning: change such values to their codes (`"53"`) before opening the document. Dates stay ISO 8601 (`2026-01-01T23:00:00.000Z`); EMF's form (`2026-01-01T23:00:00.000+0000`) is read too.
+
+- [#107](https://github.com/typemf/typemf/pull/107) [`3d221cc`](https://github.com/typemf/typemf/commit/3d221cc323908f49e760af045be3bb6be9c8c4ca) Thanks [@bergerbd](https://github.com/bergerbd)! - A reference into the document itself that stays a proxy is saved with `./` in front of a file name with a colon (`./a:b.json#/0/books/9`); before, `a:b.json#…` was read back as a URI with the scheme `a` and no longer named the document.
+
+- [#99](https://github.com/typemf/typemf/pull/99) [`a553d1d`](https://github.com/typemf/typemf/commit/a553d1d68b641278336338fac8328c4fd46bb8cb) Thanks [@bergerbd](https://github.com/bergerbd)! - Loading a document keeps a value written twice in a unique attribute, and a reference written twice in a reference list without an opposite, as Eclipse does, and saves it back. A reference written twice in attribute form (`favs="//@books.0 //@books.0"`) was loaded once before. A reference list with an opposite now keeps the order of the document also when the other end comes first in it; before, a document saved with `writes="//@books.1 //@books.0"` came back as `//@books.0 //@books.1`. An href that is only a fragment (`#//@books.0`) now resolves into the same document.
+
+- [#111](https://github.com/typemf/typemf/pull/111) [`8443182`](https://github.com/typemf/typemf/commit/8443182c049c7790bd37d1242ef76e322efb459f) Thanks [@bergerbd](https://github.com/bergerbd)! - `-0` of an `EDouble` or `EFloat` is saved as `-0` in XMI and JSON, and `convertToString` gives `"-0"` for it. Before, it was saved as `0`, which loads back as `0`, so a feature set to `-0` was unset after reloading.
+
+- [#115](https://github.com/typemf/typemf/pull/115) [`55ecd93`](https://github.com/typemf/typemf/commit/55ecd93b66978058a38abe3373d26c6762ad24c9) Thanks [@bergerbd](https://github.com/bergerbd)! - `Resource.save()` of an XMI document leaves out an attribute whose data type has `serializable="false"`, as EMF does, which treats such an attribute as transient; before, its value was written. This holds for an enum with `serializable="false"` and for a many-valued attribute too. A JSON document leaves such an attribute out in the same way. A document that holds a value of such an attribute still loads it, as in EMF.
+- Updated dependencies [[`f665207`](https://github.com/typemf/typemf/commit/f665207a63eb673ae704b0ff301af2b274232095), [`c510168`](https://github.com/typemf/typemf/commit/c510168803a29066039834b426f20f02d6b5fbbf), [`3d221cc`](https://github.com/typemf/typemf/commit/3d221cc323908f49e760af045be3bb6be9c8c4ca), [`8443182`](https://github.com/typemf/typemf/commit/8443182c049c7790bd37d1242ef76e322efb459f), [`55ecd93`](https://github.com/typemf/typemf/commit/55ecd93b66978058a38abe3373d26c6762ad24c9), [`a553d1d`](https://github.com/typemf/typemf/commit/a553d1d68b641278336338fac8328c4fd46bb8cb), [`d0bc56a`](https://github.com/typemf/typemf/commit/d0bc56af958ab052607b604d95f6d95bb98b71a6), [`a89a278`](https://github.com/typemf/typemf/commit/a89a2784e8ab674cee85136d2d037ca1e3147154), [`8443182`](https://github.com/typemf/typemf/commit/8443182c049c7790bd37d1242ef76e322efb459f), [`dfdd2d0`](https://github.com/typemf/typemf/commit/dfdd2d091b47dbf1556636ddf8664c7a2e95d7e0)]:
+  - @typemf/core@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes
