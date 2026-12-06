@@ -26,6 +26,7 @@ export * from './metamodel/types/EReference.js';
 export * from './metamodel/types/EStructuralFeature.js';
 export * from './metamodel/types/ETypeParameter.js';
 export * from './metamodel/types/ETypedElement.js';
+export * from './metamodel/types/TreeIterator.js';
 
 // impl
 export * from './metamodel/impl/BasicEList.js';

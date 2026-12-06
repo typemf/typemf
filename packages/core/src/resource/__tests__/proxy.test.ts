@@ -35,7 +35,7 @@ describe('createProxy', () => {
     const proxy = createProxy(bookClass, URI.parse('mem:library-a#Book_Dune'));
 
     expect(proxy.eContents().size()).toBe(0);
-    expect(proxy.eAllContents()).toEqual([]);
+    expect([...proxy.eAllContents()]).toEqual([]);
   });
 
   it('getProxyURI() is undefined for an ordinary, non-proxy object', () => {

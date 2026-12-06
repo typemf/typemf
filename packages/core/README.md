@@ -7,6 +7,9 @@ The Ecore metamodel and runtime of TypeMF, the TypeScript port of the
   `EOperation`, `EAnnotation`, generics, and the `EcorePackage`/`EcoreFactory` singletons.
 - `EObject` with reflective access (`eGet`, `eSet`, `eIsSet`, `eUnset`), containment
   (`eContainer`, `eContents`, `eAllContents`) and change notifications (`onDidChange`).
+  `eAllContents()` returns a lazy `TreeIterator`, as EMF: iterate it with `for … of` or `next()`,
+  skip the children of the object returned last with `prune()`, get an array with
+  `[...obj.eAllContents()]`.
 - Dynamic objects: `DynamicEFactoryImpl` creates instances of any `EClass` without generated code.
   As in EMF, an unset attribute reads as its default value, and one that is not `unsettable`
   counts as set only while it holds a value other than its default. An ID attribute that holds
@@ -91,7 +94,8 @@ its target's current location. `resolveAll` returns the proxies it could not rep
   object added to `getContents()` leaves its container. EMF keeps both when the containment
   resolves proxies (the default).
 - `EList`: reference lists are always unique, as in EMF's generated code (EMF's dynamic objects
-  honour `unique="false"`). Elements compare with `Object.is`, so two `Date` objects with the
+  honour `unique="false"`). As in EMF, a list whose opposite is single-valued can hold an object
+  twice when the two ends were out of step: the other end adds without searching. Elements compare with `Object.is`, so two `Date` objects with the
   same time are different elements; the `wasSet` of a `SET` in a list compares the replaced
   element with the feature's default value the same way, so a `Date` with the time of an `EDate`
   default counts as different (EMF compares with `equals`). `move(fromIndex, toIndex)` takes its

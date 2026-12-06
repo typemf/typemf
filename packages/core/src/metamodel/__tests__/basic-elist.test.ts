@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   BasicEList,
   createInstanceOf,
+  createProxy,
   DynamicEFactoryImpl,
   EAttributeImpl,
   EClassImpl,
@@ -9,10 +10,14 @@ import {
   EDataType,
   EList,
   EObject,
+  EObjectImpl,
+  EObjectSerializer,
   EPackageImpl,
   EReferenceImpl,
   EStructuralFeature,
   Notification,
+  ResourceImpl,
+  URI,
 } from '../../index.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
 
@@ -563,5 +568,404 @@ describe('BasicEList ADD_MANY and REMOVE_MANY (#102)', () => {
     expect(listOf<string>(library, features.notes).size()).toBe(200_000);
     expect(listOf<string>(library, features.notes).get(199_999)).toBe('n199999');
     expect(notifications.map((n) => n.eventType)).toEqual(['ADD_MANY', 'REMOVE_MANY', 'ADD_MANY']);
+  });
+});
+
+/**
+ * The model of the EMF probes of #109, built dynamically:
+ *
+ *   EClass Library
+ *     EReference books   : Book[*], containment, opposite Book.library
+ *     EReference shelves : Book[*], containment
+ *     EReference favs    : Book[*], opposite Book.favOf (single-valued)
+ *     EReference loans   : Book[*]
+ *     EAttribute tags    : EString[*] (unique)
+ *     EAttribute values  : EDoubleObject[*] (unique)
+ *   EClass Book
+ *     EAttribute name    : EString
+ *     EReference library : Library, opposite Library.books (the container)
+ *     EReference favOf   : Library, opposite Library.favs
+ */
+function buildLargeListModel() {
+  const ecore = EcorePackageImpl.eINSTANCE;
+  const libraryClass = new EClassImpl();
+  libraryClass.setName('Library');
+  const bookClass = new EClassImpl();
+  bookClass.setName('Book');
+  const ref = (owner: EClassImpl, name: string, type: EClassImpl, upper: number, containment = false) => {
+    const r = new EReferenceImpl();
+    r.setName(name);
+    r.setEType(type);
+    r.setUpperBound(upper);
+    r.setContainment(containment);
+    owner.getEStructuralFeatures().add(r);
+    return r;
+  };
+  const attr = (owner: EClassImpl, name: string, type: EDataType, upper: number) => {
+    const a = new EAttributeImpl();
+    a.setName(name);
+    a.setEType(type);
+    a.setUpperBound(upper);
+    owner.getEStructuralFeatures().add(a);
+    return a;
+  };
+  const books = ref(libraryClass, 'books', bookClass, -1, true);
+  const shelves = ref(libraryClass, 'shelves', bookClass, -1, true);
+  const favs = ref(libraryClass, 'favs', bookClass, -1);
+  const loans = ref(libraryClass, 'loans', bookClass, -1);
+  const tags = attr(libraryClass, 'tags', ecore.getEString(), -1);
+  const values = attr(libraryClass, 'values', ecore.getEDoubleObject(), -1);
+  const name = attr(bookClass, 'name', ecore.getEString(), 1);
+  const library = ref(bookClass, 'library', libraryClass, 1);
+  const favOf = ref(bookClass, 'favOf', libraryClass, 1);
+  books.setEOpposite(library);
+  library.setEOpposite(books);
+  favs.setEOpposite(favOf);
+  favOf.setEOpposite(favs);
+
+  const pkg = new EPackageImpl();
+  pkg.setName('large');
+  pkg.setNsURI('urn:large');
+  pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+  pkg.getEClassifiers().add(libraryClass);
+  pkg.getEClassifiers().add(bookClass);
+
+  const newBook = (bookName?: string) => {
+    const book = createInstanceOf(bookClass);
+    if (bookName !== undefined) book.eSet(name, bookName);
+    return book;
+  };
+  const listOf = <T>(obj: EObject, feature: EStructuralFeature) => obj.eGet(feature) as EList<T>;
+  return {
+    features: { books, shelves, favs, loans, tags, values, name, library, favOf },
+    libraryClass,
+    bookClass,
+    newLibrary: () => createInstanceOf(libraryClass),
+    newBook,
+    newBooks: (count: number) => Array.from({ length: count }, () => newBook()),
+    listOf,
+    names: (items: Iterable<EObject>) => [...items].map((item) => item.eGet(name)),
+  };
+}
+
+/** A resource that is never loaded or saved. */
+function memoryResource(): ResourceImpl {
+  const serializer: EObjectSerializer = {
+    serialize: async () => new Uint8Array(),
+    deserialize: async () => [],
+    peekReferencedNsURIs: async () => [],
+  };
+  return new ResourceImpl(URI.parse('mem:a.bin'), serializer);
+}
+
+/** Milliseconds `run` takes. */
+function timed(run: () => void): number {
+  const start = performance.now();
+  run();
+  return performance.now() - start;
+}
+
+/** The numbers as text, with `-0` told from `0`. */
+function numbers(items: Iterable<number>): string[] {
+  return [...items].map((value) => (Object.is(value, -0) ? '-0' : String(value)));
+}
+
+describe('EList.addAll() of a unique list (#109)', () => {
+  it('takes the new elements once each, in their order, with one ADD_MANY, as EMF', () => {
+    const { features, newLibrary, newBook, listOf, names } = buildLargeListModel();
+    const library = newLibrary();
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(newBook) as [EObject, EObject, EObject, EObject];
+    const books = listOf<EObject>(library, features.books);
+    books.addAll([a, b]);
+    const notifications: Notification[] = [];
+    library.onDidChange((n) => notifications.push(n));
+
+    expect(books.addAll([c, a, c, d])).toBe(true);
+    expect(names(books)).toEqual(['a', 'b', 'c', 'd']);
+    expect(notifications.map((n) => [n.eventType, n.position, names(n.newValue as EObject[])])).toEqual([
+      ['ADD_MANY', 2, ['c', 'd']],
+    ]);
+    expect(books.addAll(books)).toBe(false);
+  });
+
+  it('tells 0 from -0 and finds NaN, as EMF', () => {
+    const { features, newLibrary, listOf } = buildLargeListModel();
+    const values = listOf<number>(newLibrary(), features.values);
+    values.add(0);
+
+    values.addAll([-0, 0, NaN, NaN, -0, 1]);
+    expect(numbers(values)).toEqual(['0', '-0', 'NaN', '1']);
+    values.addAll([NaN, 2]);
+    expect(numbers(values)).toEqual(['0', '-0', 'NaN', '1', '2']);
+    const zeros = listOf<number>(newLibrary(), features.values);
+    zeros.add(-0);
+    zeros.addAll([0, -0, 0]);
+    expect(numbers(zeros)).toEqual(['-0', '0']);
+  });
+
+  it('adds 200 000 new elements to an empty list in well under 5 s', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const strings = Array.from({ length: 200_000 }, (_, i) => `t${i}`);
+    const many = newBooks(200_000);
+
+    expect(timed(() => listOf<string>(library, features.tags).addAll(strings))).toBeLessThan(5000);
+    expect(timed(() => listOf<EObject>(library, features.books).addAll(many))).toBeLessThan(5000);
+    expect(listOf<string>(library, features.tags).size()).toBe(200_000);
+    expect(listOf<EObject>(library, features.books).size()).toBe(200_000);
+    expect(many[199_999]!.eContainer()).toBe(library);
+  });
+
+  it('adds 1 000 elements to a list of 200 000 in well under 5 s', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const tags = listOf<string>(library, features.tags);
+    const favs = listOf<EObject>(library, features.favs);
+    tags.addAll(Array.from({ length: 200_000 }, (_, i) => `t${i}`));
+    const many = newBooks(200_000);
+    favs.addAll(many);
+    const few = newBooks(1000);
+
+    expect(timed(() => tags.addAll(Array.from({ length: 1000 }, (_, i) => `t${i * 300}`)))).toBeLessThan(5000);
+    expect(timed(() => favs.addAll([...few, ...many.slice(0, 1000)]))).toBeLessThan(5000);
+    expect(tags.size()).toBe(200_000 + 333);
+    expect(favs.size()).toBe(201_000);
+    expect(favs.get(200_999)).toBe(few[999]);
+  });
+});
+
+describe('EList.contains() without a search, as EMF (#109)', () => {
+  it('builds a containment list and a list with a single-valued opposite of 200 000 with add() in well under 5 s', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const many = newBooks(200_000);
+    const books = listOf<EObject>(library, features.books);
+    const favs = listOf<EObject>(library, features.favs);
+
+    expect(
+      timed(() => {
+        for (const book of many) books.add(book);
+      })
+    ).toBeLessThan(5000);
+    expect(
+      timed(() => {
+        for (const book of many) favs.add(book);
+      })
+    ).toBeLessThan(5000);
+    expect(books.size()).toBe(200_000);
+    expect(favs.size()).toBe(200_000);
+    expect(books.add(many[100]!)).toBe(false);
+    expect(favs.add(many[100]!)).toBe(false);
+    expect(many[100]!.eGet(features.favOf)).toBe(library);
+  });
+
+  it('fills a list with a single-valued opposite of 200 000 from the other end in well under 5 s', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const other = newLibrary();
+    const many = newBooks(200_000);
+    const favs = listOf<EObject>(library, features.favs);
+
+    expect(
+      timed(() => {
+        for (const book of many) book.eSet(features.favOf, library);
+      })
+    ).toBeLessThan(5000);
+    expect(favs.size()).toBe(200_000);
+    expect(favs.get(199_999)).toBe(many[199_999]);
+
+    // The same value again leaves the list alone; another value moves the book.
+    many[7]!.eSet(features.favOf, library);
+    expect(favs.size()).toBe(200_000);
+    many[7]!.eSet(features.favOf, other);
+    many[7]!.eSet(features.favOf, library);
+    expect(favs.size()).toBe(200_000);
+    expect(favs.get(199_999)).toBe(many[7]);
+    expect(listOf<EObject>(other, features.favs).size()).toBe(0);
+  });
+
+  it('answers right for lists of up to 4 elements and of more', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    for (let size = 0; size <= 6; size++) {
+      const library = newLibrary();
+      const other = newLibrary();
+      const held = newBooks(size);
+      const outside = newBooks(2);
+      for (const feature of [features.books, features.favs, features.loans]) {
+        listOf<EObject>(library, feature).addAll(held);
+        listOf<EObject>(other, feature).add(outside[0]!);
+        for (const book of held) expect(listOf<EObject>(library, feature).contains(book)).toBe(true);
+        for (const book of outside) expect(listOf<EObject>(library, feature).contains(book)).toBe(false);
+      }
+    }
+  });
+
+  it('is false for an object of another container, another containment feature or another class', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const other = newLibrary();
+    const books = listOf<EObject>(library, features.books);
+    books.addAll(newBooks(6));
+    listOf<EObject>(library, features.favs).addAll(newBooks(6));
+    const onShelf = newBooks(1)[0]!;
+    listOf<EObject>(library, features.shelves).add(onShelf);
+    const elsewhere = newBooks(1)[0]!;
+    listOf<EObject>(other, features.books).add(elsewhere);
+
+    expect(books.contains(onShelf)).toBe(false);
+    expect(books.contains(elsewhere)).toBe(false);
+    expect(books.contains(library)).toBe(false);
+    expect(listOf<EObject>(library, features.favs).contains(other)).toBe(false);
+    expect(listOf<unknown>(library, features.books).contains('a book')).toBe(false);
+  });
+
+  it('follows moves between containers, containment features and resources', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const first = newLibrary();
+    const second = newLibrary();
+    const firstBooks = listOf<EObject>(first, features.books);
+    const secondBooks = listOf<EObject>(second, features.books);
+    const firstShelves = listOf<EObject>(first, features.shelves);
+    firstBooks.addAll(newBooks(6));
+    secondBooks.addAll(newBooks(6));
+    firstShelves.addAll(newBooks(6));
+    const book = firstBooks.get(3);
+    // What the listeners of `first` see of `book` after each operation: the finished move.
+    let seen: boolean[][] = [];
+    first.onDidChange(() =>
+      seen.push([firstBooks.contains(book), secondBooks.contains(book), firstShelves.contains(book)])
+    );
+    const expectSeen = (expected: boolean[]) => {
+      expect(seen.length).toBeGreaterThan(0);
+      for (const entry of seen) expect(entry).toEqual(expected);
+      seen = [];
+    };
+
+    expect(secondBooks.add(book)).toBe(true);
+    expectSeen([false, true, false]);
+    expect([firstBooks.size(), secondBooks.size()]).toEqual([5, 7]);
+
+    // Through the container reference: the books list is the other end.
+    book.eSet(features.library, first);
+    expectSeen([true, false, false]);
+    expect([firstBooks.size(), secondBooks.size()]).toEqual([6, 6]);
+    expect(firstBooks.get(5)).toBe(book);
+
+    expect(firstShelves.add(book)).toBe(true);
+    expectSeen([false, false, true]);
+    expect(firstBooks.add(book)).toBe(true);
+    expectSeen([true, false, false]);
+
+    const resource = memoryResource();
+    resource.getContents().add(book);
+    expectSeen([false, false, false]);
+    expect(firstBooks.size()).toBe(5);
+    expect(firstBooks.add(book)).toBe(true);
+    expectSeen([true, false, false]);
+    expect(resource.getContents().contains(book)).toBe(false);
+  });
+
+  it('stays right after remove(), set(), move(), clear() and eSet()', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    for (const feature of [features.books, features.favs]) {
+      const list = listOf<EObject>(library, feature);
+      const held = newBooks(8);
+      list.addAll(held);
+
+      expect(list.remove(held[0]!)).toBe(true);
+      expect(list.contains(held[0]!)).toBe(false);
+      list.removeAt(0);
+      expect(list.contains(held[1]!)).toBe(false);
+
+      const replacement = newBooks(1)[0]!;
+      expect(list.set(0, replacement)).toBe(held[2]);
+      expect(list.contains(held[2]!)).toBe(false);
+      expect(list.contains(replacement)).toBe(true);
+      expect(list.add(held[2]!)).toBe(true);
+
+      list.move(0, 5);
+      expect(list.contains(replacement)).toBe(true);
+      expect(list.add(replacement)).toBe(false);
+
+      list.removeAll([held[3]!, held[4]!]);
+      expect(list.contains(held[3]!)).toBe(false);
+      expect(list.contains(held[5]!)).toBe(true);
+
+      const kept = list.toArray();
+      list.clear();
+      for (const book of kept) expect(list.contains(book)).toBe(false);
+      expect(list.addAll(kept)).toBe(true);
+      expect(list.size()).toBe(kept.length);
+
+      library.eSet(feature, held);
+      for (const book of held) expect(list.contains(book)).toBe(true);
+      expect(list.size()).toBe(8);
+    }
+  });
+
+  it('adds the element on the other end of a single-valued opposite or a container reference', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const favs = listOf<EObject>(library, features.favs);
+    const books = listOf<EObject>(library, features.books);
+    favs.addAll(newBooks(6));
+    books.addAll(newBooks(6));
+    const [fav, child] = newBooks(2) as [EObject, EObject];
+
+    fav.eSet(features.favOf, library);
+    child.eSet(features.library, library);
+
+    expect([favs.size(), favs.contains(fav), books.size(), books.contains(child)]).toEqual([7, true, 7, true]);
+    expect(favs.get(6)).toBe(fav);
+    expect(books.get(6)).toBe(child);
+    fav.eSet(features.favOf, library);
+    child.eSet(features.library, library);
+    expect([favs.size(), books.size()]).toEqual([7, 7]);
+
+    fav.eSet(features.favOf, undefined);
+    child.eSet(features.library, undefined);
+    expect([favs.size(), favs.contains(fav), books.size(), books.contains(child)]).toEqual([6, false, 6, false]);
+  });
+
+  it('adds 1 element with addAll() as add() does', () => {
+    const { features, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const books = listOf<EObject>(newLibrary(), features.books);
+    books.addAll(newBooks(6));
+    expect(books.addAll([books.get(2)])).toBe(false);
+    expect(books.addAll(newBooks(1))).toBe(true);
+    expect(books.size()).toBe(7);
+  });
+
+  it('searches for a proxy and for an element whose opposite is a proxy', () => {
+    const { features, libraryClass, bookClass, newLibrary, newBooks, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const books = listOf<EObject>(library, features.books) as BasicEList<EObject>;
+    const favs = listOf<EObject>(library, features.favs) as BasicEList<EObject>;
+    books.addAll(newBooks(6));
+    favs.addAll(newBooks(6));
+    // As a list may hold a proxy without its container or opposite set.
+    const proxy = createProxy(bookClass, URI.parse('mem:other#b'));
+    books.basicAdd(proxy);
+    favs.basicAdd(proxy);
+    expect(books.contains(proxy)).toBe(true);
+    expect(favs.contains(proxy)).toBe(true);
+
+    const book = favs.get(2);
+    (book as EObjectImpl).eBasicSetValue(features.favOf, createProxy(libraryClass, URI.parse('mem:other#l')));
+    expect(favs.contains(book)).toBe(true);
+  });
+
+  it('adds an element twice from the other end when its opposite was out of step, as EMF', () => {
+    const { features, libraryClass, newLibrary, newBook, listOf } = buildLargeListModel();
+    const library = newLibrary();
+    const favs = listOf<EObject>(library, features.favs) as BasicEList<EObject>;
+    const book = newBook('b');
+    // As ResourceSet.resolveAll leaves it: the list holds the book, whose own side is still a proxy.
+    (book as EObjectImpl).eBasicSetValue(features.favOf, createProxy(libraryClass, URI.parse('mem:other#l')));
+    favs.basicAdd(book);
+    // EMF's basicAdd does not check either (EMF probe S5: [b, b]).
+    book.eSet(features.favOf, library);
+    expect([...favs]).toEqual([book, book]);
   });
 });
