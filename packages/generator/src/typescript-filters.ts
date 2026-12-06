@@ -978,13 +978,24 @@ export function overloadDispatch(group: EOperation[], className: string): Overlo
  * genuinely allowed to return nothing when no annotation with that
  * source is attached - but the generator previously always emitted the
  * bare, non-optional return type for every operation regardless.
+ *
+ * The detail `required="true"` of the operation's annotation with source
+ * https://typemf.dev/generator also leaves out " | undefined", whatever the
+ * lower bound: the operation always returns a value, but its metadata keeps
+ * EMF's lower bound (Ecore's EFactory.create has 0).
  */
 export function tsOperationReturnType(op: EOperation): string {
   const scalar = tsScalarType(op);
   if (isPrimitiveValueType(op.getEType())) return scalar;
-  if (op.isRequired()) return scalar;
+  if (op.isRequired() || isRequiredByAnnotation(op)) return scalar;
   if (scalar === 'unknown') return scalar; // `unknown | undefined` is just `unknown`
   return `${scalar} | undefined`;
+}
+
+/** Whether the operation's annotation with source https://typemf.dev/generator has the detail `required="true"`. */
+function isRequiredByAnnotation(op: EOperation): boolean {
+  const details = op.getEAnnotation(TYPEMF_GENERATOR_ANNOTATION_SOURCE)?.getDetails();
+  return details !== undefined && detailValue(details, 'required') === 'true';
 }
 
 /** The merged implementation signature's return type for a group - the union of every overload's OWN (possibly optional) return type via tsOperationReturnType(), deduplicated (so an all-identical group collapses to just that one type, not a redundant self-union). */
@@ -1388,8 +1399,9 @@ export function eClassesOf(pkg: EPackage): EClass[] {
     .filter((c): c is EClass => isEClass(c) && c.getName() !== 'EObject');
 }
 
+/** The classes that can have instances: neither abstract nor an interface, as EMF's GenClass.isAbstract(). */
 export function concreteEClassesOf(pkg: EPackage): EClass[] {
-  return eClassesOf(pkg).filter((c) => !c.isAbstract());
+  return eClassesOf(pkg).filter((c) => !c.isAbstract() && !c.isInterface());
 }
 
 /**

@@ -798,6 +798,60 @@ describe('data values', () => {
     expect((decodeAttributeValue('2026-01-02T00:00:00.005+0100', when) as Date).getTime()).toBe(date.getTime());
   });
 
+  it('leaves out attributes of a data type that is not serializable, as XMI and EMF do, and reads them', async () => {
+    const pkg = new EPackageImpl();
+    pkg.setName('text');
+    pkg.setNsURI('https://typemf.dev/samples/text');
+    pkg.setNsPrefix('text');
+    const text = new EDataTypeImpl();
+    text.setName('Text');
+    text.setInstanceClassName('java.lang.String');
+    text.setSerializable(false);
+    pkg.getEClassifiers().add(text);
+    const thing = new EClassImpl();
+    thing.setName('Thing');
+    pkg.getEClassifiers().add(thing);
+    const attr = (name: string, type: EDataType, many = false) => {
+      const a = new EAttributeImpl();
+      a.setName(name);
+      a.setEType(type);
+      if (many) a.setUpperBound(-1);
+      thing.getEStructuralFeatures().add(a);
+      return a;
+    };
+    const t = attr('t', text);
+    const ts = attr('ts', text, true);
+    const name = attr('name', EcorePackageImpl.eINSTANCE.getEString());
+    pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:thing.json');
+    const resource = rs.createResource(uri);
+    const obj = createInstanceOf(thing);
+    obj.eSet(t, 'hello');
+    (obj.eGet(ts) as EList<unknown>).addAll(['a', 'b']);
+    obj.eSet(name, 'n');
+    resource.getContents().add(obj);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(Object.keys(raw.$roots[0])).toEqual(['$eClass', 'name']);
+
+    const written = {
+      $namespaces: { text: 'https://typemf.dev/samples/text' },
+      $roots: [{ $eClass: { namespace: 'text', name: 'Thing' }, t: 'hello', ts: ['a', 'b'] }],
+    };
+    const loadUri = URI.parse('mem:written.json');
+    await converter.writeBinary(loadUri, new TextEncoder().encode(JSON.stringify(written)));
+    const fresh = newResourceSet(converter);
+    fresh.getPackageRegistry().register(pkg);
+    const loaded = (await fresh.getResource(loadUri, true))!.getContents().get(0);
+    expect(loaded.eGet(t)).toBe('hello');
+    expect([...(loaded.eGet(ts) as EList<unknown>)]).toEqual(['a', 'b']);
+  });
+
   it('reads back a date after the year 9999, which ISO 8601 writes with a sign (#110)', () => {
     const { when } = charPackage();
     const date = new Date(Date.UTC(10000, 0, 1));

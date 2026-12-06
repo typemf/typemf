@@ -5,6 +5,7 @@ import {
   createInstanceOf,
   EClass,
   EClassifier,
+  EcorePackageImpl,
   EList,
   EObject,
   EPackageRegistry,
@@ -130,6 +131,7 @@ function serializeObject(
   const json: Record<string, unknown> = { $eClass: eClassToRef(eClass, namespaces) };
 
   for (const feature of eClass.getEAllStructuralFeatures()) {
+    if (hasUnserializableType(feature)) continue;
     if (!obj.eIsSet(feature)) continue;
     const name = feature.getName();
     if (name === undefined) continue; // no name to give it as a JSON key - skip, don't fail the whole object
@@ -238,6 +240,17 @@ function buildRefJson(
 
 function isReferenceFeature(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+/**
+ * Whether `feature` is an attribute of a data type that is not serializable, which is not saved, as
+ * in XMI. EMF treats such an attribute as transient (`XMLSaveImpl.Lookup.featureKind`), except one
+ * of Ecore's `EFeatureMapEntry`, which it saves as a feature map.
+ */
+function hasUnserializableType(feature: EStructuralFeature): boolean {
+  if (isReferenceFeature(feature)) return false;
+  const eType = feature.getEType();
+  return isEDataType(eType) && !eType.isSerializable() && eType !== EcorePackageImpl.eINSTANCE.getEFeatureMapEntry();
 }
 
 /**

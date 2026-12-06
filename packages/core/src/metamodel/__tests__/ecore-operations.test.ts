@@ -9,6 +9,7 @@ import { EGenericTypeImpl } from '../impl/EGenericTypeImpl.js';
 import { EOperationImpl } from '../impl/EOperationImpl.js';
 import { EParameterImpl } from '../impl/EParameterImpl.js';
 import { ETypeParameterImpl } from '../impl/ETypeParameterImpl.js';
+import { isEClass, isEDataType } from '../util/EcoreTypeGuards.js';
 // Ecore must be initialized before metaclass instances can be created.
 void EcorePackageImpl.eINSTANCE;
 
@@ -104,5 +105,53 @@ describe('EGenericType.getERawType()', () => {
 describe('EStructuralFeature.getContainerClass()', () => {
   it("is the implementation class of the feature's declaring class in Ecore", () => {
     expect(EcorePackageImpl.eINSTANCE.getEClassifier_EPackage().getContainerClass()).toBe(EClassifierImpl);
+  });
+});
+
+describe("Ecore's own metadata (#34, #86)", () => {
+  const ecore = EcorePackageImpl.eINSTANCE;
+
+  it('has the data types that are not serializable, as EMF', () => {
+    const notSerializable = ecore
+      .getEClassifiers()
+      .toArray()
+      .filter((c) => isEDataType(c) && !c.isSerializable())
+      .map((c) => c.getName())
+      .sort();
+    expect(notSerializable).toEqual([
+      'EDiagnosticChain',
+      'EEList',
+      'EEnumerator',
+      'EFeatureMap',
+      'EFeatureMapEntry',
+      'EInvocationTargetException',
+      'EMap',
+      'EResource',
+      'EResourceSet',
+      'ETreeIterator',
+    ]);
+    expect(ecore.getEString().isSerializable()).toBe(true);
+  });
+
+  it('has the references that do not resolve proxies, as EMF', () => {
+    const notResolving = ecore
+      .getEClassifiers()
+      .toArray()
+      .filter(isEClass)
+      .flatMap((c) => c.getEReferences().toArray())
+      .filter((r) => !r.isResolveProxies());
+    expect(notResolving).toHaveLength(23);
+    expect(ecore.getEModelElement_EAnnotations().isResolveProxies()).toBe(false);
+    expect(ecore.getEClass_EStructuralFeatures().isResolveProxies()).toBe(false);
+    expect(ecore.getETypedElement_EType().isResolveProxies()).toBe(true);
+  });
+
+  it("gives EFactory.create EMF's bounds", () => {
+    const create = ecore.getEFactory().getEOperations().get(0);
+    expect(create.getName()).toBe('create');
+    expect(create.getLowerBound()).toBe(0);
+    expect(create.getUpperBound()).toBe(1);
+    expect(create.isUnique()).toBe(true);
+    expect(create.isOrdered()).toBe(true);
   });
 });

@@ -183,6 +183,25 @@ describe('EDataType resolution', () => {
     expect(importCollector.render('impl', {})).toContain("import { Money } from '../types/Money';");
   });
 
+  it('leaves out `| undefined` for an operation with the detail required="true", whatever its lower bound', () => {
+    const op = (required?: string) => {
+      const o = new EOperationImpl();
+      o.setName('total');
+      o.setEType(dataType('EMoney', { annotation: { type: 'Money' } }));
+      if (required !== undefined) {
+        const annotation = new EAnnotationImpl();
+        annotation.setSource(GENERATOR);
+        setDetailValue(annotation.getDetails(), 'required', required);
+        o.getEAnnotations().add(annotation);
+      }
+      return o;
+    };
+    expect(tsOperationReturnType(op())).toBe('Money | undefined');
+    expect(tsOperationReturnType(op('true'))).toBe('Money');
+    expect(tsOperationReturnType(op('false'))).toBe('Money | undefined');
+    expect(op('true').getLowerBound()).toBe(0);
+  });
+
   it('never emits `unknown | undefined`', () => {
     const json = dataType('EJavaObject', { annotation: { type: 'unknown' } });
     const op = new EOperationImpl();

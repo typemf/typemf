@@ -231,6 +231,7 @@ function writeObjectParts(
     // like EJavaObject), computeFragment/encodeReferenceValue would then fail outright, unable to
     // address something that was never meant to be written out in the first place.
     if (feature.isDerived() || feature.isTransient()) continue;
+    if (hasUnserializableType(feature)) continue;
     if (!obj.eIsSet(feature)) continue;
 
     if (!isReferenceFeature(feature)) {
@@ -464,6 +465,17 @@ function fragmentForTarget(target: EObject, owningResource: Resource | undefined
 
 function isReferenceFeature(feature: EStructuralFeature): feature is EReference {
   return 'isContainment' in feature;
+}
+
+/**
+ * Whether `feature` is an attribute of a data type that is not serializable. EMF treats such an
+ * attribute as transient and does not save it (`XMLSaveImpl.Lookup.featureKind`), except one of
+ * Ecore's `EFeatureMapEntry`, which it saves as a feature map.
+ */
+function hasUnserializableType(feature: EStructuralFeature): boolean {
+  if (isReferenceFeature(feature)) return false;
+  const eType = feature.getEType();
+  return isEDataType(eType) && !eType.isSerializable() && eType !== EcorePackageImpl.eINSTANCE.getEFeatureMapEntry();
 }
 
 function requirePackage(eClass: EClass) {

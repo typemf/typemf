@@ -64,6 +64,8 @@ An empty or whitespace-only file loads as a document without roots.
   (`2026-01-01T23:00:00.000+0000`), which XMI writes, is read too.
 - A character (`EChar`, `ECharacterObject`) is written as its code, as in XMI and EMF (`'A'` as
   `"65"`).
+- An attribute whose data type has `serializable="false"` is not written, as in XMI. A value in
+  the document still loads.
 
 References between JSON and XMI documents work in both directions.
 
