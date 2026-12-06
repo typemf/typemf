@@ -84,8 +84,7 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._eUpperBound;
       case 1:
@@ -99,14 +98,15 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         return this._eTypeParameter;
       case 5:
         return this._eClassifier;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EGenericType has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EGenericType has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0: {
         const oldValue = this.eGet(feature);
         EObjectImpl.eRunInChain(() => {
@@ -198,12 +198,14 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         });
         return;
       }
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EGenericType has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EGenericType has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 0:
         this._eUpperBound = value as EGenericType | undefined;
@@ -234,8 +236,7 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0:
         return this._eUpperBound !== undefined;
       case 1:
@@ -249,14 +250,15 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         return this._eTypeParameter !== undefined;
       case 5:
         return this._eClassifier !== undefined;
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid feature`);
       default:
-        throw new Error(`EGenericType has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EGenericType has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 0: {
         EObjectImpl.eRunInChain(() => {
           const wasSet = this.eIsSet(feature);
@@ -345,8 +347,10 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         return;
       }
 
+      case -1:
+        throw new Error(`The feature '${String(feature.getName())}' is not a valid changeable feature`);
       default:
-        throw new Error(`EGenericType has no feature with id ${String(feature.getFeatureID())}`);
+        throw new Error(`EGenericType has no feature with id ${String(this.eDerivedStructuralFeatureID(feature))}`);
     }
   }
 }

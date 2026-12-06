@@ -412,10 +412,9 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 
     // Pass 4: supertypes.
 {% for classifier in eClassesOf(package) %}
-{% set parent = superType(classifier) %}
-{% if parent %}
+{% for parent in classifier.getESuperTypes() %}
 {{ bootstrapAdd("this._" + classifier.getName(), "getESuperTypes", "Ids.EClass.eSuperTypes", classifierExpr(parent)) }}
-{% endif %}
+{% endfor %}
 {% endfor %}
 
     // Pass 4b: opposites and keys. Set after all bootstrap adds, so those adds don't trigger inverse

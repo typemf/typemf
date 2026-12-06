@@ -421,6 +421,26 @@ export function findOtherPackageSuperTypes(pkg: EPackage): string[] {
 }
 
 /**
+ * A message for each generic supertype of a class of `pkg` that is missing from its `eSuperTypes`.
+ * Core counts its features, but the generated package registers only `eSuperTypes` (#38), so the
+ * feature IDs in the generated code would not match those at runtime.
+ */
+export function findUnregisteredGenericSuperTypes(pkg: EPackage): string[] {
+  const messages: string[] = [];
+  for (const classifier of pkg.getEClassifiers()) {
+    if (!isEClass(classifier)) continue;
+    for (const generic of classifier.getEGenericSuperTypes()) {
+      const superType = generic.getEClassifier();
+      if (superType !== undefined && isEClass(superType) && !classifier.getESuperTypes().contains(superType))
+        messages.push(
+          `${classifier.getName()}: the generic supertype ${superType.getName()} is not in eSuperTypes, which is not supported yet`
+        );
+    }
+  }
+  return messages;
+}
+
+/**
  * The expression for a classifier of another package in the generated package class: the accessor
  * on that package's PackageImpl singleton, whose import it registers.
  */
@@ -1031,10 +1051,84 @@ export function typeGuardsClassName(pkg: EPackage): string {
   return `${ucfirst(pkg.getName()!)}TypeGuards`;
 }
 
-/** The EClass's single supertype for TS `extends` purposes, or undefined - see NOTES.md on multiple inheritance. */
+/**
+ * The EClass's first supertype, whose `Impl` its generated `Impl` extends (as EMF's
+ * `GenClass.getBaseGenClass()`), or undefined. The other supertypes are mixed in, see
+ * {@link implementedFeatures}.
+ */
 export function superType(eClass: EClass): EClass | undefined {
   const supers = eClass.getESuperTypes();
   return supers.size() > 0 ? supers.get(0) : undefined;
+}
+
+/**
+ * The classes whose features and operations the generated `Impl` of `eClass` implements itself, as
+ * EMF's `GenClass.getImplementedGenClasses()`: the classes of `getEAllSuperTypes()` after the first
+ * supertype, whose `Impl` it extends, then `eClass` itself. Just `eClass` for a class with at most
+ * one supertype.
+ */
+function implementedClasses(eClass: EClass): EClass[] {
+  const allSuperTypes = eClass.getEAllSuperTypes().toArray();
+  const extended = superType(eClass);
+  const start = extended === undefined ? 0 : allSuperTypes.indexOf(extended) + 1;
+  return [...allSuperTypes.slice(start), eClass];
+}
+
+/**
+ * The features the generated `Impl` of `eClass` implements (fields, accessors, reflective cases):
+ * those of the classes after its first supertype in `getEAllSuperTypes()`, then its own, as EMF's
+ * `GenClass.getImplementedGenFeatures()`. Its own features for a class with at most one supertype.
+ */
+export function implementedFeatures(eClass: EClass): EStructuralFeature[] {
+  return implementedClasses(eClass).flatMap((c) => c.getEStructuralFeatures().toArray());
+}
+
+/** Like {@link implementedFeatures}, for the operations, as EMF's `GenClass.getImplementedGenOperations()`. */
+export function implementedOperations(eClass: EClass): EOperation[] {
+  return implementedClasses(eClass).flatMap((c) => c.getEOperations().toArray());
+}
+
+/**
+ * The ID of `feature` in `eClass` (its index in `getEAllStructuralFeatures()`), the case label of
+ * the generated reflective methods, which dispatch on the ID in the object's class (see
+ * `EObjectImpl.eDerivedStructuralFeatureID`). The features of the first supertype come first in
+ * every subclass, so the labels of an extended `Impl` hold for its subclasses too.
+ */
+export function classFeatureID(eClass: EClass, feature: EStructuralFeature): number {
+  return eClass.getFeatureID(feature);
+}
+
+/**
+ * The supertypes whose Switch cases an object of `eClass` reaches after its own, in EMF's order
+ * (`GenClass.getSwitchGenClasses()`): by the depth at which `findMaxSuperTypeDepths` records them,
+ * nearest first, equal depths in the order first reached.
+ */
+export function switchSuperTypes(eClass: EClass): EClass[] {
+  const maxDepths = new Map<EClass, number>();
+  findMaxSuperTypeDepths(maxDepths, eClass, 0);
+  maxDepths.delete(eClass);
+
+  const ordered: EClass[][] = [];
+  for (const [superType, depth] of maxDepths) {
+    if (superType.getName() === 'EObject') continue; // handled by defaultCase, as EMF
+    while (ordered.length <= depth) ordered.push([]);
+    ordered[depth]!.push(superType);
+  }
+  return ordered.flat();
+}
+
+/**
+ * A port of EMF's `GenClassImpl.findMaxSuperTypeDepths`: records each class at the depth of its
+ * first reach, raising it when reached again deeper, without walking its supertypes again.
+ */
+function findMaxSuperTypeDepths(maxDepths: Map<EClass, number>, eClass: EClass, depth: number): void {
+  const existing = maxDepths.get(eClass);
+  if (existing !== undefined) {
+    if (depth > existing) maxDepths.set(eClass, depth);
+  } else {
+    maxDepths.set(eClass, depth);
+    for (const base of eClass.getESuperTypes()) findMaxSuperTypeDepths(maxDepths, base, depth + 1);
+  }
 }
 
 /** eClass itself, then each ancestor in turn (via superType()), nearest first. */
@@ -1207,8 +1301,10 @@ export function findUnresolvedCollisions(pkg: EPackage): MemberCollision[] {
   const classifiers = [...pkg.getEClassifiers()].filter(isEClass);
   const results: MemberCollision[] = [];
 
-  function scan(chainRoot: EClass, label: string, extra: Array<[string, string]>): void {
-    const chain = superTypeChain(chainRoot);
+  function scan(root: EClass, label: string, extra: Array<[string, string]>): void {
+    // The class and all its supertypes, each once: a feature reached twice in a diamond counts once,
+    // the same name from two different supertypes is a collision, as EMF's UniqueFeatureNames.
+    const classes = [root, ...root.getEAllSuperTypes()];
     const byName = new Map<string, string[]>();
     const add = (name: string, source: string) => {
       if (!byName.has(name)) byName.set(name, []);
@@ -1217,7 +1313,7 @@ export function findUnresolvedCollisions(pkg: EPackage): MemberCollision[] {
 
     for (const [name, source] of extra) add(name, source);
 
-    for (const anc of chain) {
+    for (const anc of classes) {
       const ancName = anc.getName()!;
       for (const f of anc.getEStructuralFeatures()) {
         add(beanGetterName(f), `${ancName}.${f.getName()} getter`);

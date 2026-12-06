@@ -60,8 +60,7 @@ export class EReferenceImpl extends EStructuralFeatureImpl implements EReference
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 18:
         return this._containment;
 
@@ -82,8 +81,7 @@ export class EReferenceImpl extends EStructuralFeatureImpl implements EReference
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 18: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -156,7 +154,7 @@ export class EReferenceImpl extends EStructuralFeatureImpl implements EReference
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 18:
         this._containment = value as boolean;
@@ -191,8 +189,7 @@ export class EReferenceImpl extends EStructuralFeatureImpl implements EReference
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 18:
         return this._containment !== false;
       case 19:
@@ -211,8 +208,7 @@ export class EReferenceImpl extends EStructuralFeatureImpl implements EReference
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 18: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._containment;

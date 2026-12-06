@@ -74,13 +74,24 @@ export abstract class EObjectImpl implements EObject {
   abstract eUnset(feature: EStructuralFeature): void;
 
   /**
+   * The ID of `feature` in this object's class (`eClass().getFeatureID(feature)`), or -1 if the
+   * class has no such feature (EMF checks that only for features without generated code). A
+   * feature's own ID is its index in the class declaring it; in a class with several supertypes, a
+   * feature of a supertype other than the first has another index here. Generated `eGet`, `eSet`,
+   * `eIsSet` and `eUnset` dispatch on this ID.
+   */
+  eDerivedStructuralFeatureID(feature: EStructuralFeature): number {
+    return this.eClass().getFeatureID(feature);
+  }
+
+  /**
    * Throws unless `feature` belongs to this object's class. Feature IDs are only unique within a
    * class, so dispatching on the ID alone would silently access another feature for a feature of an
-   * unrelated class.
+   * unrelated class. `eSet` and `eUnset` pass 'changeable feature' for EMF's message.
    */
-  protected requireOwnFeature(feature: EStructuralFeature): void {
-    if (!this.eClass().getEAllStructuralFeatures().contains(feature)) {
-      throw new Error(`The feature '${feature.getName()}' is not a valid feature`);
+  protected requireOwnFeature(feature: EStructuralFeature, kind: 'feature' | 'changeable feature' = 'feature'): void {
+    if (this.eClass().getFeatureID(feature) === -1) {
+      throw new Error(`The feature '${feature.getName()}' is not a valid ${kind}`);
     }
   }
 
@@ -185,7 +196,10 @@ export abstract class EObjectImpl implements EObject {
 
   /**
    * Stores the value of a single-valued feature without containment, opposite or notification side
-   * effects; `undefined` means unset. Implemented by generated code.
+   * effects; `undefined` means unset. Implemented by generated code, where `feature` may also be a
+   * number: the feature's ID in this object's class (`eClass().getFeatureID(feature)`). In a class
+   * with several supertypes that can differ from the feature's ID in the class declaring it, which
+   * `feature.getFeatureID()` and the generated `Ids` give.
    */
   abstract eBasicSetValue(feature: EStructuralFeature, value: unknown): void;
 

@@ -94,7 +94,7 @@
       <eParameters name="feature" eType="#//EStructuralFeature"/>
       <eAnnotations source="https://typemf.dev/generator">
         <details key="documentation" value="The ID of `feature` in this class: its index in `eAllStructuralFeatures`, or -1 if the class has no such feature."/>
-        <details key="body" value="return this.getEAllStructuralFeatures().indexOf(feature);"/>
+        <details key="body" value="const features = this.getEAllStructuralFeatures();&#10;const size = features.size();&#10;const ownID = feature.getFeatureID();&#10;// As EMF, upwards from the feature's ID in the class declaring it: its index here is never smaller.&#10;for (let id = Math.max(ownID, 0); id &lt; size; id++) {&#10;  if (features.get(id) === feature) return id;&#10;}&#10;// The rest, for a stale or unset own ID (a dynamic package, a package read from a file).&#10;for (let id = 0; id &lt; Math.min(ownID, size); id++) {&#10;  if (features.get(id) === feature) return id;&#10;}&#10;return -1;"/>
       </eAnnotations>
     </eOperations>
     <eOperations name="getEStructuralFeature" eType="#//EStructuralFeature">
@@ -113,20 +113,15 @@
     <eOperations name="getEOperation" eType="#//EOperation">
       <eParameters name="operationID" eType="#//EInt"/>
       <eAnnotations source="https://typemf.dev/generator">
-        <details key="documentation" value="The operation in `eAllOperations` whose ID is `operationID`, if any."/>
-        <details key="body" value="return this.getEAllOperations().filter(op => this.getOperationID(op) === operationID).at(0);"/>
+        <details key="documentation" value="The operation with the ID `operationID`, i.e. at that index in `eAllOperations`, if any."/>
+        <details key="body" value="const operations = this.getEAllOperations();&#10;return operationID &gt;= 0 &amp;&amp; operationID &lt; operations.size() ? operations.get(operationID) : undefined;"/>
       </eAnnotations>
     </eOperations>
     <eOperations name="getOperationID" eType="#//EInt">
       <eParameters name="operation" eType="#//EOperation"/>
       <eAnnotations source="https://typemf.dev/generator">
-        <details key="documentation" value="The ID of `operation`, see `EOperation.getOperationID()`."/>
-        <details key="body" value="return (operation as EOperationImpl).getOperationID();"/>
-      </eAnnotations>
-      <eAnnotations source="https://typemf.dev/generator/import">
-        <details key="type" value="EOperationImpl"/>
-        <details key="from" value="@typemf/core"/>
-        <details key="internal-from" value="./impl/EOperationImpl"/>
+        <details key="documentation" value="The ID of `operation` in this class: its index in `eAllOperations`, or -1 if the class has no such operation."/>
+        <details key="body" value="return this.getEAllOperations().indexOf(operation);"/>
       </eAnnotations>
     </eOperations>
     <eOperations name="getOverride" eType="#//EOperation">

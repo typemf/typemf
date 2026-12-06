@@ -1,13 +1,25 @@
 {% file "util/" + switchClassName(package) + ".ts" %}
 export abstract class {{ switchClassName(package) }}<T> {
+{#- As EMF's Switch: an object of a class of another package is dispatched as its class's first
+    supertype, so a subclass from another package reaches the cases of its supertypes here, and goes
+    to defaultCase when no supertype belongs to this package. Every class calls its own case, then
+    those of its supertypes in EMF's order (see switchSuperTypes). #}
   doSwitch(eObject: {{ useImport("EObject", "types", {foundational: true}) }}): T | undefined {
-    switch (eObject.eClass().getClassifierID()) {
-{% for classifier in concreteEClassesOf(package) %}
+    let eClass: {{ useImport("EClass", "types", {foundational: true}) }} = eObject.eClass();
+    while (eClass.getEPackage() !== {{ useImport("get" + packageClassName(package) + "Ref", "impl", {file: packageClassName(package) + "Ref", foundational: false}) }}()) {
+      const superTypes = eClass.getESuperTypes();
+      if (superTypes.isEmpty()) return this.defaultCase(eObject);
+      eClass = superTypes.get(0);
+    }
+    switch (eClass.getClassifierID()) {
+{% for classifier in eClassesOf(package) %}
       case {{ useImport("Ids", "root", {file: packageClassName(package), foundational: false}) }}.{{ classifier.getName() }}.self: {
         // {{ classifier.getName() }}
-{% for c in superTypeChain(classifier) %}
-        const result{{ loop.index }} = this.case{{ c.getName() }}(eObject as {{ useImport(c.getName(), "types", {foundational: false}) }});
-        if (result{{ loop.index }} !== undefined) return result{{ loop.index }};
+        const result1 = this.case{{ classifier.getName() }}(eObject as {{ useImport(classifier.getName(), "types", {foundational: false}) }});
+        if (result1 !== undefined) return result1;
+{% for c in switchSuperTypes(classifier) %}
+        const result{{ loop.index + 1 }} = this.case{{ c.getName() }}(eObject as {{ useImport(c.getName(), "types", {foundational: false}) }});
+        if (result{{ loop.index + 1 }} !== undefined) return result{{ loop.index + 1 }};
 {% endfor %}
         return this.defaultCase(eObject);
       }

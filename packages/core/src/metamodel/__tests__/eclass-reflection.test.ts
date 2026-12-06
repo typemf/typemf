@@ -4,6 +4,7 @@ import { EClassImpl } from '../impl/EClassImpl.js';
 import { DynamicEObjectImpl } from '../impl/DynamicEObjectImpl.js';
 import { createInstanceOf } from '../impl/metamodel-helpers.js';
 import { EDataTypeImpl } from '../impl/EDataTypeImpl.js';
+import { EOperationImpl } from '../impl/EOperationImpl.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
 import { EcorePackageImpl } from '../impl/EcorePackageImpl.js';
 // Ecore must be initialized before metaclass instances can be created.
@@ -204,5 +205,80 @@ describe('EClass reflection - derived lists after edits', () => {
     const { libraryClass, booksRef, featuredBookRef } = buildSampleMetamodel();
     featuredBookRef.setContainment(true);
     expect([...libraryClass.getEAllContainments()]).toEqual([booksRef, featuredBookRef]);
+  });
+});
+
+describe('EClass feature and operation IDs with several supertypes (#29)', () => {
+  it("getFeatureID(feature) searches upwards from the feature's own ID, as EMF", () => {
+    const { sprite, idAttr, positionAttr, labelAttr } = buildDiamondMetamodel();
+    // Correct own IDs (the index in the declaring class): Sprite = [id, position, label].
+    expect([idAttr, positionAttr, labelAttr].map((f) => sprite.getFeatureID(f))).toEqual([0, 1, 2]);
+  });
+
+  it('getFeatureID(feature) finds a feature whose own ID is stale or unset', () => {
+    const { sprite, idAttr, positionAttr, labelAttr } = buildDiamondMetamodel();
+    labelAttr.setFeatureID(7); // stale: beyond Sprite's features
+    positionAttr.setFeatureID(2); // stale: past its index in Sprite
+    idAttr.setFeatureID(-1); // unset
+    expect([idAttr, positionAttr, labelAttr].map((f) => sprite.getFeatureID(f))).toEqual([0, 1, 2]);
+  });
+
+  it('getFeatureID(feature) is -1 for a feature of another class, and so is eDerivedStructuralFeatureID', () => {
+    const { movable, labelAttr, sprite } = buildDiamondMetamodel();
+    expect(movable.getFeatureID(labelAttr)).toBe(-1);
+    const instance = new DynamicEObjectImpl(movable);
+    expect(instance.eDerivedStructuralFeatureID(labelAttr)).toBe(-1);
+    expect(new DynamicEObjectImpl(sprite).eDerivedStructuralFeatureID(labelAttr)).toBe(2);
+    expect(() => instance.eGet(labelAttr)).toThrow(/The feature 'label' is not a valid feature/);
+  });
+
+  /** `Shape extends Named, Scaled`, `Scaled extends Sized`; `describe()` in Named, `doubled()` in Scaled. */
+  function buildOperations() {
+    const eClass = (name: string, ...superTypes: EClassImpl[]) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      for (const superType of superTypes) c.getESuperTypes().add(superType);
+      return c;
+    };
+    const named = eClass('Named');
+    const describeOp = new EOperationImpl();
+    describeOp.setName('describe');
+    named.getEOperations().add(describeOp);
+    const sized = eClass('Sized');
+    const scaled = eClass('Scaled', sized);
+    const doubled = new EOperationImpl();
+    doubled.setName('doubled');
+    scaled.getEOperations().add(doubled);
+    const shape = eClass('Shape', named, scaled);
+    return { named, scaled, shape, describeOp, doubled };
+  }
+
+  it('getOperationID(operation) and getEOperation(id) use the index in eAllOperations, without assigned IDs', () => {
+    const { scaled, shape, describeOp, doubled } = buildOperations();
+    expect(shape.getOperationID(describeOp)).toBe(0);
+    expect(shape.getOperationID(doubled)).toBe(1);
+    expect(scaled.getOperationID(doubled)).toBe(0);
+    expect(scaled.getOperationID(describeOp)).toBe(-1);
+    expect(shape.getEOperation(0)).toBe(describeOp);
+    expect(shape.getEOperation(1)).toBe(doubled);
+    expect(scaled.getEOperation(0)).toBe(doubled);
+  });
+
+  it('getOperationID(operation) and getEOperation(id) use the index in eAllOperations, with the IDs generated code assigns', () => {
+    const { scaled, shape, describeOp, doubled } = buildOperations();
+    // As assignFreshIds: the index in the declaring class.
+    describeOp.setOperationID(0);
+    doubled.setOperationID(0);
+    expect(shape.getOperationID(doubled)).toBe(1);
+    expect(shape.getEOperation(0)).toBe(describeOp);
+    expect(shape.getEOperation(1)).toBe(doubled);
+    expect(scaled.getEOperation(0)).toBe(doubled);
+  });
+
+  it('getEOperation(id) is undefined for -1 and for an ID out of range', () => {
+    const { shape, scaled } = buildOperations();
+    expect(shape.getEOperation(-1)).toBeUndefined();
+    expect(shape.getEOperation(2)).toBeUndefined();
+    expect(scaled.getEOperation(1)).toBeUndefined();
   });
 });

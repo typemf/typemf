@@ -12,7 +12,6 @@ import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { isEAttribute, isEClass, isEReference } from '../util/EcoreTypeGuards.js';
 import { BasicEList } from './BasicEList.js';
 import { EGenericTypeImpl } from './EGenericTypeImpl.js';
-import { EOperationImpl } from './EOperationImpl';
 
 /** A class: the features, operations and supertypes its instances share. */
 export class EClassImpl extends EClassifierImpl implements EClass {
@@ -352,18 +351,28 @@ export class EClassImpl extends EClassifierImpl implements EClass {
     throw new Error('EClass.getEStructuralFeature(): no overload matches the given arguments.');
   }
   getFeatureID(feature: EStructuralFeature): number {
-    return this.getEAllStructuralFeatures().indexOf(feature);
+    const features = this.getEAllStructuralFeatures();
+    const size = features.size();
+    const ownID = feature.getFeatureID();
+    // As EMF, upwards from the feature's ID in the class declaring it: its index here is never smaller.
+    for (let id = Math.max(ownID, 0); id < size; id++) {
+      if (features.get(id) === feature) return id;
+    }
+    // The rest, for a stale or unset own ID (a dynamic package, a package read from a file).
+    for (let id = 0; id < Math.min(ownID, size); id++) {
+      if (features.get(id) === feature) return id;
+    }
+    return -1;
   }
   getOperationCount(): number {
     return this.getEAllOperations().size();
   }
   getEOperation(operationID: number): EOperation | undefined {
-    return this.getEAllOperations()
-      .filter((op) => this.getOperationID(op) === operationID)
-      .at(0);
+    const operations = this.getEAllOperations();
+    return operationID >= 0 && operationID < operations.size() ? operations.get(operationID) : undefined;
   }
   getOperationID(operation: EOperation): number {
-    return (operation as EOperationImpl).getOperationID();
+    return this.getEAllOperations().indexOf(operation);
   }
   getOverride(operation: EOperation): EOperation | undefined {
     if (operation.getEContainingClass() === this) return undefined;
@@ -374,8 +383,7 @@ export class EClassImpl extends EClassifierImpl implements EClass {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 8:
         return this._abstract;
       case 9:
@@ -424,8 +432,7 @@ export class EClassImpl extends EClassifierImpl implements EClass {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 8: {
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
@@ -498,7 +505,7 @@ export class EClassImpl extends EClassifierImpl implements EClass {
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 8:
         this._abstract = value as boolean;
@@ -533,8 +540,7 @@ export class EClassImpl extends EClassifierImpl implements EClass {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 8:
         return this._abstract !== false;
       case 9:
@@ -583,8 +589,7 @@ export class EClassImpl extends EClassifierImpl implements EClass {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 8: {
         const wasSet = this.eIsSet(feature);
         const oldValue = this._abstract;

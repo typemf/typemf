@@ -192,8 +192,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1:
         return this._ePackage;
       default:
@@ -202,8 +201,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1: {
         const oldValue = this.eGet(feature);
         EObjectImpl.eRunInChain(() => {
@@ -231,7 +229,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 1:
         this._ePackage = value as EPackage | undefined;
@@ -251,8 +249,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1:
         return this._ePackage !== undefined;
       default:
@@ -261,8 +258,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 1: {
         EObjectImpl.eRunInChain(() => {
           const wasSet = this.eIsSet(feature);

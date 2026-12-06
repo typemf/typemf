@@ -24,8 +24,7 @@ export class EParameterImpl extends ETypedElementImpl implements EParameter {
   }
 
   eGet(feature: EStructuralFeature): unknown {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10:
         return this._eOperation;
       default:
@@ -34,15 +33,14 @@ export class EParameterImpl extends ETypedElementImpl implements EParameter {
   }
 
   eSet(feature: EStructuralFeature, value: unknown): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       default:
         super.eSet(feature, value);
         return;
     }
   }
   eBasicSetValue(feature: EStructuralFeature | number, value: unknown): void {
-    const featureId = typeof feature === 'number' ? feature : feature.getFeatureID();
+    const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
       case 10:
         this._eOperation = value as EOperation | undefined;
@@ -62,8 +60,7 @@ export class EParameterImpl extends ETypedElementImpl implements EParameter {
   }
 
   eIsSet(feature: EStructuralFeature): boolean {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10:
         return this._eOperation !== undefined;
       default:
@@ -72,8 +69,7 @@ export class EParameterImpl extends ETypedElementImpl implements EParameter {
   }
 
   eUnset(feature: EStructuralFeature): void {
-    this.requireOwnFeature(feature);
-    switch (feature.getFeatureID()) {
+    switch (this.eDerivedStructuralFeatureID(feature)) {
       case 10: {
         EObjectImpl.eRunInChain(() => {
           const wasSet = this.eIsSet(feature);
