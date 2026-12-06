@@ -18,9 +18,11 @@ void EcorePackageImpl.eINSTANCE;
 export function buildSampleMetamodel() {
   const eStringType = new EDataTypeImpl();
   eStringType.setName('EString');
+  eStringType.setInstanceClassName('java.lang.String');
 
   const eDateType = new EDataTypeImpl();
   eDateType.setName('EDate');
+  eDateType.setInstanceClassName('java.util.Date');
 
   const bookClass = new EClassImpl();
   bookClass.setName('Book');

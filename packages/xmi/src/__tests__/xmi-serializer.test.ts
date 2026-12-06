@@ -80,7 +80,7 @@ describe('XmiSerializer', () => {
     expect(raw).toContain('xmlns:lib="https://typemf.dev/samples/library"');
     expect(raw).toContain('<lib:Library');
     expect(raw).toContain('title="Dune"');
-    expect(raw).toContain('published="1965-08-01T00:00:00.000Z"');
+    expect(raw).toContain('published="1965-08-01T00:00:00.000+0000"');
     // Like EMF's default, no xmi:id is written.
     expect(raw).not.toContain('xmi:id');
 

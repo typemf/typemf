@@ -134,11 +134,21 @@ describe('EDataType resolution', () => {
     }
   });
 
-  it('uses instanceClassName as written when there is no annotation', () => {
-    expect(resolveDataTypeTs(dataType('EString', { instanceClassName: 'java.lang.String' })).text).toBe(
-      'java.lang.String'
+  it("uses the type of Ecore's datatype of the same class when there is no annotation (#110)", () => {
+    expect(resolveDataTypeTs(dataType('Name', { instanceClassName: 'java.lang.String' }))).toEqual({
+      text: 'string',
+    });
+    expect(resolveDataTypeTs(dataType('Percent', { instanceClassName: 'int' })).text).toBe('number');
+    expect(resolveDataTypeTs(dataType('Day', { instanceClassName: 'java.util.Date' })).text).toBe('Date');
+    expect(
+      resolveDataTypeTs(dataType('Res', { instanceClassName: 'org.eclipse.emf.ecore.resource.Resource' }))
+    ).toEqual({ text: 'Resource', importName: 'Resource', importFrom: '@typemf/core' });
+  });
+
+  it('uses instanceClassName as written for a class Ecore has no datatype for', () => {
+    expect(resolveDataTypeTs(dataType('Money', { instanceClassName: 'com.example.Money' })).text).toBe(
+      'com.example.Money'
     );
-    expect(resolveDataTypeTs(dataType('EInt', { instanceClassName: 'int' })).text).toBe('int');
   });
 
   it('prefers instanceClassName over the name', () => {

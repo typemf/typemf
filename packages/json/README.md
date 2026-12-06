@@ -60,7 +60,10 @@ An empty or whitespace-only file loads as a document without roots.
   - `<uri>#<id or position>`: an object in another document, loaded on demand
 - A `$ref` carries `$eClass` only when the target's class differs from the declared type of the
   reference.
-- `EDate` values are ISO 8601 strings.
+- `EDate` values are ISO 8601 strings (`2026-01-01T23:00:00.000Z`); EMF's form
+  (`2026-01-01T23:00:00.000+0000`), which XMI writes, is read too.
+- A character (`EChar`, `ECharacterObject`) is written as its code, as in XMI and EMF (`'A'` as
+  `"65"`).
 
 References between JSON and XMI documents work in both directions.
 

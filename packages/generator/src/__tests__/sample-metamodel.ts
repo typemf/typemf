@@ -36,8 +36,10 @@ export function annotatedDataType(name: string, typescriptType: string): EDataTy
 
 export function buildSampleMetamodel() {
   const eStringType = annotatedDataType('EString', 'string');
+  eStringType.setInstanceClassName('java.lang.String');
 
   const eDateType = annotatedDataType('EDate', 'Date');
+  eDateType.setInstanceClassName('java.util.Date');
 
   const bookClass = new EClassImpl();
   bookClass.setName('Book');

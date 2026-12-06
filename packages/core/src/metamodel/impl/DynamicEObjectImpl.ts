@@ -2,6 +2,7 @@ import { EClass } from '../types/EClass.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { BasicEList } from './BasicEList.js';
 import { EObjectImpl } from './EObjectImpl.js';
+import { getEcoreDataType } from './metamodel-helpers.js';
 
 /**
  * What a single-valued attribute holds when it is set but has no value: `eSet(f, undefined)` of an
@@ -15,12 +16,8 @@ function isReferenceFeature(feature: EStructuralFeature): boolean {
   return 'isContainment' in feature;
 }
 
-/**
- * The data types with a negative zero: Ecore's, by name (as `EClassifierImpl` knows them), and
- * others by their Java instance class.
- */
+/** Ecore's data types with a negative zero; a data type of the user's counts by its instance class. */
 const FLOATING_POINT_TYPES = new Set(['EFloat', 'EFloatObject', 'EDouble', 'EDoubleObject']);
-const FLOATING_POINT_CLASSES = new Set(['float', 'double', 'java.lang.Float', 'java.lang.Double']);
 
 /**
  * Whether `value` of `feature` equals `defaultValue` as Java's `equals` compares them, which EMF's
@@ -31,9 +28,7 @@ function equalsDefault(feature: EStructuralFeature, value: unknown, defaultValue
   if (Object.is(value, defaultValue)) return true;
   if (value === 0 && defaultValue === 0) {
     const type = feature.getEType();
-    return !(
-      FLOATING_POINT_TYPES.has(type?.getName() ?? '') || FLOATING_POINT_CLASSES.has(type?.getInstanceClassName() ?? '')
-    );
+    return !FLOATING_POINT_TYPES.has((type && getEcoreDataType(type)?.getName()) ?? '');
   }
   return value instanceof Date && defaultValue instanceof Date && value.getTime() === defaultValue.getTime();
 }

@@ -16,6 +16,7 @@ import {
   EPackage,
   EStructuralFeature,
   ETypedElement,
+  getEcoreDataType,
   isEDataType as isDataTypeObject,
 } from '@typemf/core';
 
@@ -455,8 +456,12 @@ export interface ResolvedDataTypeText {
  *
  *  1. The `type` detail of the datatype's annotation with source
  *     https://typemf.dev/generator - the text, as written.
- *  2. The datatype's `instanceClassName`, as written, if set.
- *  3. The datatype's name, as written.
+ *  2. The `type` detail of Ecore's datatype of the same Java class
+ *     (getEcoreDataType: `instanceClassName="int"` gives EInt's `number`,
+ *     `java.util.Date` EDate's `Date`) - as EMF's generator uses the
+ *     instance class as the Java type.
+ *  3. The datatype's `instanceClassName`, as written, if set.
+ *  4. The datatype's name, as written.
  *
  * Separately from which layer supplied the text, the datatype's IMPORT
  * information (TypeImportMapping: the explicit mapping entry if there is
@@ -467,23 +472,40 @@ export interface ResolvedDataTypeText {
  * If the key that applies is absent, no import is registered - the text is
  * still emitted, so a missing import shows up as a compile error naming
  * the type.
+ * When the text comes from Ecore's datatype (layer 2) and the datatype has no
+ * import information of its own, Ecore's datatype's import applies, as an
+ * external one (`Resource` from `@typemf/core`).
  *
  * Nothing is checked or interpreted.
  */
 export function resolveDataTypeTs(dataType: EDataType): ResolvedDataTypeText {
-  const resolved = resolveDataTypeText(dataType);
-  const importInfo = generationContext.typeImports.lookup(dataType);
-  if (importInfo !== undefined) {
-    const source = isExternal(dataType) ? importInfo.from : (importInfo.internalFrom ?? importInfo.from);
-    if (source !== undefined) return { ...resolved, importName: importInfo.type, importFrom: source };
+  const { ecoreDataType, ...resolved } = resolveDataTypeText(dataType);
+  const own = generationContext.typeImports.lookup(dataType);
+  if (own !== undefined) {
+    const source = isExternal(dataType) ? own.from : (own.internalFrom ?? own.from);
+    if (source !== undefined) return { ...resolved, importName: own.type, importFrom: source };
+    return resolved;
   }
+  // The text is Ecore's datatype's: so is the import, from outside, as for any other package's type.
+  const ecoreImport = ecoreDataType && generationContext.typeImports.lookup(ecoreDataType);
+  if (ecoreImport?.from !== undefined)
+    return { ...resolved, importName: ecoreImport.type, importFrom: ecoreImport.from };
   return resolved;
 }
 
-function resolveDataTypeText(dataType: EDataType): ResolvedDataTypeText {
-  const ownDetails = dataType.getEAnnotation(TYPEMF_GENERATOR_ANNOTATION_SOURCE)?.getDetails();
-  const annotated = ownDetails && detailValue(ownDetails, 'type');
-  if (annotated !== undefined && annotated !== '') return { text: annotated };
+/** The `type` detail of a datatype's generator annotation, if it has a non-empty one. */
+function typeDetail(dataType: EDataType): string | undefined {
+  const details = dataType.getEAnnotation(TYPEMF_GENERATOR_ANNOTATION_SOURCE)?.getDetails();
+  const type = details && detailValue(details, 'type');
+  return type !== undefined && type !== '' ? type : undefined;
+}
+
+function resolveDataTypeText(dataType: EDataType): ResolvedDataTypeText & { ecoreDataType?: EDataType } {
+  const annotated = typeDetail(dataType);
+  if (annotated !== undefined) return { text: annotated };
+  const ecoreDataType = getEcoreDataType(dataType);
+  const ecoreText = ecoreDataType && typeDetail(ecoreDataType);
+  if (ecoreDataType !== undefined && ecoreText !== undefined) return { text: ecoreText, ecoreDataType };
   const instanceClassName = dataType.getInstanceClassName();
   if (instanceClassName !== undefined && instanceClassName !== '') return { text: instanceClassName };
   return { text: dataType.getName()! };
@@ -530,39 +552,49 @@ function tsPrimitiveType(dataType: EDataType): string {
 /**
  * The EDataTypes that map to real TypeScript primitives with a genuine
  * zero-value, mirroring real Java EMF's own primitive/wrapper distinction
- * exactly: EBoolean/EInt/ELong/EFloat/EDouble/EShort/EByte correspond to
- * Java's `boolean`/`int`/`long`/`float`/`double`/`short`/`byte` (never
- * null, always has a real default) - EBooleanObject/EIntegerObject/etc.
+ * exactly: EBoolean/EInt/ELong/EFloat/EDouble/EShort/EByte/EChar correspond
+ * to Java's `boolean`/`int`/`long`/`float`/`double`/`short`/`byte`/`char`
+ * (never null, always has a real default) - EBooleanObject/EIntegerObject/etc.
  * are the wrapper counterparts (can be null/absent) and are NOT included
  * here. EString is deliberately excluded too: `String` has no primitive
- * counterpart in Java at all, unlike the numeric/boolean types.
- *
- * Only EBoolean/EInt/EFloat/EDouble were named explicitly in the request
- * that added this; ELong/EShort/EByte were added here for consistency
- * with the same underlying Java primitive-vs-wrapper reasoning - flagged
- * as an interpretive extension, not a literal instruction.
+ * counterpart in Java at all. A datatype of the user's counts by its Java
+ * class (getEcoreDataType): `instanceClassName="int"` is EInt.
  */
-const PRIMITIVE_VALUE_DATATYPE_NAMES = new Set(['EBoolean', 'EInt', 'ELong', 'EFloat', 'EDouble', 'EShort', 'EByte']);
+const PRIMITIVE_VALUE_DATATYPE_NAMES = new Set([
+  'EBoolean',
+  'EInt',
+  'ELong',
+  'EFloat',
+  'EDouble',
+  'EShort',
+  'EByte',
+  'EChar',
+]);
+
+/** The name of Ecore's datatype `classifier` stands for (see getEcoreDataType), if any. */
+function ecoreDataTypeName(classifier: EClassifier | undefined): string | undefined {
+  return classifier !== undefined && isEDataType(classifier) ? getEcoreDataType(classifier)?.getName() : undefined;
+}
 
 export function isPrimitiveValueType(classifier: EClassifier | undefined): boolean {
-  return (
-    classifier !== undefined && isEDataType(classifier) && PRIMITIVE_VALUE_DATATYPE_NAMES.has(classifier.getName()!)
-  );
+  return PRIMITIVE_VALUE_DATATYPE_NAMES.has(ecoreDataTypeName(classifier) ?? '');
 }
 
 /**
  * The initial value of a stored field of a primitive data type, as TypeScript source: the
- * feature's `defaultValueLiteral` if it has one, else `false` for EBoolean, `0n` for ELong and
- * `0` for the other numeric types.
+ * feature's `defaultValueLiteral` if it has one, else `false` for a boolean, `0n` for a long,
+ * `'\u0000'` for a char and `0` for the other numeric types. The type is that of Ecore's data
+ * type of the same Java class.
  *
  * @throws Error if the `defaultValueLiteral` is not a valid value of the type.
  */
 export function primitiveDefaultValue(feature: ETypedElement): string {
-  const declared =
-    'getDefaultValueLiteral' in feature ? (feature as EStructuralFeature).getDefaultValueLiteral()?.trim() : undefined;
+  const raw =
+    'getDefaultValueLiteral' in feature ? (feature as EStructuralFeature).getDefaultValueLiteral() : undefined;
+  const declared = raw?.trim();
   const literal = declared === '' ? undefined : declared;
-  const typeName = feature.getEType()?.getName();
-  const invalid = () => new Error(`Invalid defaultValueLiteral '${literal}' for feature '${feature.getName()}'.`);
+  const typeName = ecoreDataTypeName(feature.getEType());
+  const invalid = () => new Error(`Invalid defaultValueLiteral '${raw}' for feature '${feature.getName()}'.`);
   if (typeName === 'EBoolean') {
     if (literal === undefined) return 'false';
     if (!/^(true|false)$/i.test(literal)) throw invalid();
@@ -572,6 +604,13 @@ export function primitiveDefaultValue(feature: ETypedElement): string {
     if (literal === undefined) return '0n';
     if (!/^[+-]?\d+$/.test(literal)) throw invalid();
     return `${BigInt(literal)}n`;
+  }
+  if (typeName === 'EChar') {
+    // Untrimmed and converted as core reads a character: a code or the first character.
+    if (raw === undefined || raw === '') return "'\\u0000'";
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const character = ecore.getEFactoryInstance()!.createFromString(ecore.getEChar(), raw) as string;
+    return `'\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}'`;
   }
   if (literal === undefined) return '0';
   const value = Number(literal);
@@ -592,22 +631,20 @@ export function tsOptionalScalarType(type: EClassifier | ETypedElement | undefin
   const scalar = tsScalarType(type);
   const classifier = type !== undefined && isTypedElement(type) ? type.getEType() : type;
   if (classifier && isPrimitiveValueType(classifier)) return scalar;
-  // `unknown | undefined` is just `unknown` - already includes "unset".
-  if (scalar === 'unknown') return scalar;
+  // `unknown | undefined` is just `unknown` - already includes "unset"; a wrapper type's text
+  // (`number | undefined` of EIntegerObject) already has it.
+  if (scalar === 'unknown' || /\|\s*undefined$/.test(scalar)) return scalar;
   return `${scalar} | undefined`;
 }
 
 /**
- * "getTitle" or, for a single-valued EBoolean attribute specifically,
- * "isPublished" - matching the common convention (real EMF does this too,
- * gated on the same isMany()===false && type===EBoolean condition).
- * Deliberately does NOT affect many-valued features (an EList<boolean>
- * has no sensible "isX" reading) or the setter (which stays "setX"
- * regardless - only asked for the getter to change).
+ * "getTitle" or, for a single-valued attribute of a Java `boolean` (EBoolean, or a datatype of the
+ * user's with `instanceClassName="boolean"`), "isPublished" - as EMF's generator, whose
+ * `java.lang.Boolean` keeps "get". Deliberately does NOT affect many-valued features (an
+ * EList<boolean> has no sensible "isX" reading) or the setter (which stays "setX").
  */
 export function beanGetterName(feature: EStructuralFeature): string {
-  const type = feature.getEType();
-  if (!feature.isMany() && type && type.getName() === 'EBoolean') {
+  if (!feature.isMany() && ecoreDataTypeName(feature.getEType()) === 'EBoolean') {
     return `is${ucfirst(feature.getName()!)}`;
   }
   return `get${ucfirst(feature.getName()!)}`;

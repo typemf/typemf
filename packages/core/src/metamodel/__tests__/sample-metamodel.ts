@@ -39,9 +39,11 @@ export function buildSampleMetamodel(): SampleMetamodel {
   void EcorePackageImpl.eINSTANCE;
   const eStringType = new EDataTypeImpl();
   eStringType.setName('EString');
+  eStringType.setInstanceClassName('java.lang.String');
 
   const eIntType = new EDataTypeImpl();
   eIntType.setName('EInt');
+  eIntType.setInstanceClassName('int');
 
   const bookClass = new EClassImpl();
   bookClass.setName('Book');

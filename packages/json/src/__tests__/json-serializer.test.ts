@@ -5,6 +5,8 @@ import {
   EAttributeImpl,
   EClassImpl,
   EcorePackageImpl,
+  EDataType,
+  EDataTypeImpl,
   EList,
   EObject,
   getProxyURI,
@@ -15,6 +17,7 @@ import {
 } from '@typemf/core';
 import { describe, expect, it } from 'vitest';
 import { registerJsonFormat } from '../json-resource-factory.js';
+import { decodeAttributeValue, encodeAttributeValue } from '../json-serializer.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
 
 class InMemoryUriConverter implements UriConverter {
@@ -706,6 +709,101 @@ describe('data values', () => {
     expect(obj.eIsSet(count)).toBe(false);
     expect(resource.getErrors()).toHaveLength(1);
     expect(resource.getErrors()[0]!.message).toContain("'twelve' is not a valid value of the datatype 'ELong'");
+  });
+
+  /** A package with a character, a character list and a date attribute (#110). */
+  function charPackage() {
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const sign = new EClassImpl();
+    sign.setName('Sign');
+    const attr = (name: string, type: EDataType, many = false) => {
+      const a = new EAttributeImpl();
+      a.setName(name);
+      a.setEType(type);
+      if (many) a.setUpperBound(-1);
+      sign.getEStructuralFeatures().add(a);
+      return a;
+    };
+    const pkg = new EPackageImpl();
+    pkg.setName('signs');
+    pkg.setNsURI('https://typemf.dev/samples/signs');
+    pkg.setNsPrefix('sg');
+    const ch = new EDataTypeImpl();
+    ch.setName('Ch');
+    ch.setInstanceClassName('char');
+    pkg.getEClassifiers().add(ch);
+    pkg.getEClassifiers().add(sign);
+    pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+    return {
+      pkg,
+      sign,
+      c: attr('c', ecore.getEChar()),
+      own: attr('own', ch),
+      chars: attr('chars', ecore.getECharacterObject(), true),
+      when: attr('when', ecore.getEDate()),
+    };
+  }
+
+  it('writes a character as its code, as XMI, and reads it back (#110)', async () => {
+    const { pkg, sign, c, own, chars } = charPackage();
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:chars.json');
+    const resource = rs.createResource(uri);
+    const obj = createInstanceOf(sign);
+    obj.eSet(c, '5');
+    obj.eSet(own, 'A');
+    (obj.eGet(chars) as EList<unknown>).addAll(['5', 'x']);
+    resource.getContents().add(obj);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(raw.$roots[0].c).toBe('53');
+    expect(raw.$roots[0].own).toBe('65');
+    expect(raw.$roots[0].chars).toEqual(['53', '120']);
+    const fresh = newResourceSet(converter);
+    fresh.getPackageRegistry().register(pkg);
+    const loaded = (await fresh.getResource(uri, true))!.getContents().get(0);
+    expect(loaded.eGet(c)).toBe('5');
+    expect(loaded.eGet(own)).toBe('A');
+    expect([...(loaded.eGet(chars) as EList<unknown>)]).toEqual(['5', 'x']);
+  });
+
+  it('encodes a character for the wire format of the Instance Editor as its code (#110)', () => {
+    const { c } = charPackage();
+    expect(encodeAttributeValue('5', c)).toBe('53');
+    expect(decodeAttributeValue(encodeAttributeValue('5', c), c)).toBe('5');
+  });
+
+  it("writes a date as ISO 8601 and reads it and EMF's form back exactly (#110)", async () => {
+    const { pkg, sign, when } = charPackage();
+    const converter = new InMemoryUriConverter();
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(pkg);
+    const uri = URI.parse('mem:dates.json');
+    const resource = rs.createResource(uri);
+    const obj = createInstanceOf(sign);
+    const date = new Date(Date.UTC(2026, 0, 1, 23, 0, 0, 5));
+    obj.eSet(when, date);
+    resource.getContents().add(obj);
+    await resource.save();
+
+    const raw = JSON.parse(new TextDecoder().decode(await converter.readBinary(uri)));
+    expect(raw.$roots[0].when).toBe('2026-01-01T23:00:00.005Z');
+    const fresh = newResourceSet(converter);
+    fresh.getPackageRegistry().register(pkg);
+    const loaded = (await fresh.getResource(uri, true))!.getContents().get(0);
+    expect((loaded.eGet(when) as Date).getTime()).toBe(date.getTime());
+    expect((decodeAttributeValue('2026-01-02T00:00:00.005+0100', when) as Date).getTime()).toBe(date.getTime());
+  });
+
+  it('reads back a date after the year 9999, which ISO 8601 writes with a sign (#110)', () => {
+    const { when } = charPackage();
+    const date = new Date(Date.UTC(10000, 0, 1));
+    const encoded = encodeAttributeValue(date, when);
+    expect(encoded).toBe('+010000-01-01T00:00:00.000Z');
+    expect((decodeAttributeValue(encoded, when) as Date).getTime()).toBe(date.getTime());
   });
 });
 

@@ -13,6 +13,9 @@ function buildDerivedFeatureMetamodel() {
   const eString = annotatedDataType('EString', 'string');
   const eInt = annotatedDataType('EInt', 'number');
   const eBoolean = annotatedDataType('EBoolean', 'boolean');
+  eString.setInstanceClassName('java.lang.String');
+  eInt.setInstanceClassName('int');
+  eBoolean.setInstanceClassName('boolean');
 
   const widget = new EClassImpl();
   widget.setName('Widget');

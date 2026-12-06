@@ -194,6 +194,8 @@ export function convertDynamicEcoreToTyped(
     // EDataType-to-TypeScript-type resolution (see typescript-filters.ts).
     const instanceClassName = byName<string>(dyn, 'instanceClassName');
     if (instanceClassName !== undefined && instanceClassName !== '') real.setInstanceClassName(instanceClassName);
+    const instanceTypeName = byName<string>(dyn, 'instanceTypeName');
+    if (instanceTypeName !== undefined && instanceTypeName !== '') real.setInstanceTypeName(instanceTypeName);
 
     if (kind === 'EClass') {
       const c = real as EClass;
