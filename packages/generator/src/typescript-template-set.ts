@@ -26,6 +26,7 @@ import {
   isBookkeepingOperation,
   findUnnamedElements,
   findUnresolvedCollisions,
+  findFeatureAnnotationProblems,
   findOtherPackageSuperTypes,
   metaclassAccessorCollision,
   metaclassAccessorCollisionTypeNames,
@@ -94,6 +95,7 @@ export const typescriptTemplateSet: TemplateSet = {
         (c) => `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}`
       ),
       ...findOtherPackageSuperTypes(pkg),
+      ...findFeatureAnnotationProblems(pkg),
     ];
   },
   configureEnvironment(env: nunjucks.Environment, { pkg, options }): void {

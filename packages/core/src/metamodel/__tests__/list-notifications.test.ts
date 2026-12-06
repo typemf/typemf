@@ -740,8 +740,8 @@ describe('runInNotificationChain, behind EObjectImpl.eRunInChain (#102)', () => 
       })
     );
     expect(log).toEqual([
-      'a: SET label old=null new=z pos=-1 wasSet=false',
-      'b: SET label old=null new=y pos=-1 wasSet=false',
+      'a: SET label old=none new=z pos=-1 wasSet=false',
+      'b: SET label old=none new=y pos=-1 wasSet=false',
     ]);
   });
 
@@ -907,8 +907,8 @@ describe('eUnset of a single-valued feature notifies SET with the default, UNSET
       'b: SET reviewer old=null new=null pos=-1 wasSet=false',
     ]);
     expect(m.record(() => b.eUnset(m.f(b, 'code')))).toEqual(['b: UNSET code old=null new=null pos=-1 wasSet=false']);
-    // EMF reports old=none (its eGet gives the default); TypeMF's dynamic eGet gives undefined.
-    expect(m.record(() => b.eUnset(m.f(b, 'label')))).toEqual(['b: SET label old=null new=none pos=-1 wasSet=false']);
+    // As EMF, old is what eGet gave: the default (#51).
+    expect(m.record(() => b.eUnset(m.f(b, 'label')))).toEqual(['b: SET label old=none new=none pos=-1 wasSet=false']);
   });
 
   // Ecore's own eType, eGenericType, instanceClassName and instanceTypeName are unsettable, but their

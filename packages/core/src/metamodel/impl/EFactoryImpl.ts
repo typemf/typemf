@@ -116,6 +116,8 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
     if (instanceValue instanceof Uint8Array) {
       return [...instanceValue].map((byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join('');
     }
+    // String(-0) is "0", which would read back as 0.
+    if (Object.is(instanceValue, -0)) return '-0';
     return String(instanceValue);
   }
 

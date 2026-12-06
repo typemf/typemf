@@ -74,15 +74,15 @@ export function relayNotification(
   // there, so a list holding a value twice is changed at the right entry.
   const inList = notification.position !== undefined && feature?.isMany() === true;
   const rawValue = notification.eventType === 'REMOVE' ? notification.oldValue : notification.newValue;
-  // A SET that leaves no value behind (undefined means unset; a reference may also be set to null)
-  // has no value to encode: the host replays it as the UNSET it amounts to.
-  const clears =
-    notification.eventType === 'SET' &&
-    !inList &&
-    (rawValue === undefined || (rawValue === null && isEReference(feature)));
+  // A SET of a reference to undefined or null leaves no value behind: the host replays it as the
+  // UNSET it amounts to. A SET of an attribute to undefined that reaches this point left the
+  // attribute set without a value (EMF's NIL, #51; EditRelay sends one that unsets as UNSET): it
+  // is sent without a value, and the host replays it as eSet(feature, undefined).
+  const noValue = notification.eventType === 'SET' && !inList && (rawValue === undefined || rawValue === null);
+  const clears = noValue && isEReference(feature);
   const eventType = clears ? 'UNSET' : notification.eventType;
-  const value = eventType === 'UNSET' ? undefined : encodeWireValue(rawValue, feature, registry);
-  if (eventType !== 'UNSET' && value === undefined) return cannotEncode();
+  const value = eventType === 'UNSET' || noValue ? undefined : encodeWireValue(rawValue, feature, registry);
+  if (eventType !== 'UNSET' && !noValue && value === undefined) return cannotEncode();
 
   const request: ApplyEditRequest = {
     type: 'typemf/applyEdit',

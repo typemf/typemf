@@ -161,7 +161,7 @@ export function featureGetter(feature: EStructuralFeature): string | undefined {
  * write semantics itself. Only meaningful for a SINGLE-valued feature: a
  * many-valued feature never has a setter method to begin with (real EMF
  * convention - the getter's EList is mutated directly), so a `set` on one
- * is a no-op, flagged by findFeatureAnnotationProblems.
+ * stops the generation (findFeatureAnnotationProblems, in validate).
  */
 export function featureSetter(feature: EStructuralFeature): string | undefined {
   return featureDetail(feature, 'set');
@@ -173,7 +173,7 @@ export function featureSetter(feature: EStructuralFeature): string | undefined {
  * and its UNSET/SET notification, as EMF's hand-written unsetEType() etc. do
  * (they call the setter with null). Like `set`, only meaningful for a
  * SINGLE-valued feature: a many-valued feature is unset by clearing its list,
- * so an `unset` on one is a no-op, flagged by findFeatureAnnotationProblems.
+ * so an `unset` on one stops the generation (findFeatureAnnotationProblems).
  */
 export function featureUnsetter(feature: EStructuralFeature): string | undefined {
   return featureDetail(feature, 'unset');
@@ -223,7 +223,7 @@ export function needsImplOnlySetter(feature: EStructuralFeature): boolean {
   return !isReadOnlyFeature(feature) && !feature.isChangeable();
 }
 
-/** findDataTypeAnnotationProblems's counterpart for feature get/set/unset annotations: a `set` or `unset` on a many-valued feature is a no-op (see featureSetter and featureUnsetter), reported rather than silently ignored. */
+/** Feature get/set/unset annotations that cannot work: a `set` or `unset` on a many-valued feature, which has no setter and is unset by clearing its list (see featureSetter and featureUnsetter). The template set's `validate` reports them, so generation stops instead of ignoring the body. */
 export function findFeatureAnnotationProblems(pkg: EPackage): string[] {
   const problems: string[] = [];
   for (const classifier of pkg.getEClassifiers()) {
@@ -231,12 +231,12 @@ export function findFeatureAnnotationProblems(pkg: EPackage): string[] {
     for (const feature of classifier.getEStructuralFeatures()) {
       if (feature.isMany() && featureSetter(feature) !== undefined) {
         problems.push(
-          `${classifier.getName()}.${feature.getName()}: has a \`set\` annotation, but is many-valued - many-valued features never have a setter, so it is ignored`
+          `${classifier.getName()}.${feature.getName()}: has a \`set\` annotation, but is many-valued - many-valued features never have a setter`
         );
       }
       if (feature.isMany() && featureUnsetter(feature) !== undefined) {
         problems.push(
-          `${classifier.getName()}.${feature.getName()}: has an \`unset\` annotation, but is many-valued - many-valued features are unset by clearing their list, so it is ignored`
+          `${classifier.getName()}.${feature.getName()}: has an \`unset\` annotation, but is many-valued - many-valued features are unset by clearing their list`
         );
       }
     }

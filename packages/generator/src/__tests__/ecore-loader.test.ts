@@ -74,6 +74,24 @@ describe('loadEcorePackage', () => {
     expect(booksRef.getEType()).toBe(book);
   });
 
+  it("gives features and data types that leave out a flag Ecore's default value (#51)", async () => {
+    const path = join(dir, 'library.ecore');
+    await writeFile(path, SAMPLE_ECORE, 'utf-8');
+
+    const pkg = await loadEcorePackage(path);
+
+    const title = (pkg.getEClassifier('Book') as EClass).getEStructuralFeature('title')!;
+    expect(title.isChangeable()).toBe(true);
+    expect(title.isOrdered()).toBe(true);
+    expect(title.isUnique()).toBe(true);
+    expect(title.getUpperBound()).toBe(1);
+    const books = (pkg.getEClassifier('Library') as EClass).getEReferences().get(0);
+    expect(books.isResolveProxies()).toBe(true);
+    expect(books.isChangeable()).toBe(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((pkg.getEClassifier('EString') as any).isSerializable()).toBe(true);
+  });
+
   it('throws for a missing file', async () => {
     await expect(loadEcorePackage(join(dir, 'does-not-exist.ecore'))).rejects.toThrow();
   });

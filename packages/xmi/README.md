@@ -57,6 +57,10 @@ As in EMF:
 - Both forms load in every file. A token that names an unknown type is left out with an error,
   and the rest of the document loads.
 - Loading replaces an `href` into the document itself in a two-way reference with its target.
+- A single-valued reference written with several tokens (`next="a c"`) takes the last one. EMF
+  sets a token that is already parsed at once and one further down the document at the end, so
+  for `next="c a"` it keeps `c`; TypeMF takes `a`.
+- An attribute that holds its default value, or that is set without a value, is not written.
 - `href=""` loads as a reference to the document itself.
 - Objects are addressed by their ID attribute if their class has one, otherwise by position
   (`//@books.2`).
@@ -69,6 +73,8 @@ XML is parsed with the browser's `DOMParser` where available and with
 
 - A document must have exactly one root object; the `<xmi:XMI>` wrapper for several roots is not
   supported.
+- `xsi:nil="true"`, which EMF writes for an `unsettable` feature set to `null`, is not written,
+  and not read: on an attribute it loads as an empty string, on a reference it fails the load.
 
 ## License
 
