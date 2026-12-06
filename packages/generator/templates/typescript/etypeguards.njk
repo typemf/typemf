@@ -10,7 +10,7 @@ function hasEClass(obj: unknown): obj is {{ useImport("EObject", "types", {found
 
 {% for classifier in eClassesOf(package) %}
 export function is{{ classifier.getName() }}(obj: unknown): obj is {{ useImport(classifier.getName(), "types", {foundational: false}) }} {
-  return hasEClass(obj) && {{ useImport("get" + packageClassName(package) + "Ref", "impl", {file: packageClassName(package) + "Ref", foundational: false}) }}().get{{ classifier.getName() }}().isSuperTypeOf(obj.eClass());
+  return hasEClass(obj) && {{ useImport("get" + packageClassName(package) + "Ref", "impl", {file: packageClassName(package) + "Ref", foundational: false}) }}().{{ classifierAccessor(classifier) }}().isSuperTypeOf(obj.eClass());
 }
 {% endfor %}
 {% endfile %}

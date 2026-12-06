@@ -16,6 +16,7 @@ import { loadEcorePackage } from '../ecore-loader.js';
 import { generate } from '../generate.js';
 import { findUnnamedElements, findUnresolvedCollisions, metaclassAccessorCollision } from '../typescript-filters.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
+import { loadEcoreText } from './generated-module.js';
 import { annotatedDataType } from './sample-metamodel.js';
 
 const fixturePath = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'Ecore.ecore');
@@ -88,6 +89,13 @@ describe('findUnnamedElements', () => {
     cls.getEOperations().add(op);
     pkg.getEClassifiers().add(cls);
     expect(findUnnamedElements(pkg)).toEqual([]);
+  });
+
+  it('reports an unnamed package', () => {
+    const pkg = new EPackageImpl();
+    expect(findUnnamedElements(pkg)).toEqual(['(this package): a package with no name']);
+    pkg.setNsURI('https://typemf.dev/test/lib');
+    expect(findUnnamedElements(pkg)).toEqual(['https://typemf.dev/test/lib: a package with no name']);
   });
 
   it('reports an unnamed classifier', () => {
@@ -243,5 +251,120 @@ describe('generate() with generic supertypes (#29, until #38)', () => {
 
   it('accepts a generic supertype that is in eSuperTypes', () => {
     expect(() => generate(docWithGenericBody('Named, Body'), typescriptTemplateSet)).not.toThrow();
+  });
+});
+
+describe('names the generated code cannot have (#32)', () => {
+  const STRING = 'eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"';
+  const attribute = (name: string, flags = '') =>
+    `<eStructuralFeatures xsi:type="ecore:EAttribute" name="${name}" ${STRING} ${flags}/>`;
+  const eClass = (name: string, members = '', flags = '') =>
+    `<eClassifiers xsi:type="ecore:EClass" name="${name}" ${flags}>${members}</eClassifiers>`;
+  const eEnum = (name: string, literal = 'A') =>
+    `<eClassifiers xsi:type="ecore:EEnum" name="${name}"><eLiterals name="${literal}"/></eClassifiers>`;
+  const operation = (name: string, parameter = 'x') =>
+    `<eOperations name="${name}"><eParameters name="${parameter}" ${STRING}/></eOperations>`;
+
+  /** The problems that stop the generation of a package with the given classifiers. */
+  const problems = async (classifiers: string, name = 'refs') => {
+    const pkg = await loadEcoreText(`<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore"
+    name="${name}" nsURI="https://typemf.dev/test/refs" nsPrefix="refs">${classifiers}</ecore:EPackage>`);
+    return typescriptTemplateSet.validate!(pkg, {});
+  };
+
+  it.each([
+    [
+      'of a class and a feature',
+      eClass('A', attribute('b')) + eClass('A_B'),
+      'RefsPackage.getA_B: the accessor of both the feature A.b and the classifier A_B',
+    ],
+    [
+      'of a class whose accessor gets a `_`',
+      eClass('Name_') + eClass('Name'),
+      'RefsPackage.getName_: the accessor of both the classifier Name_ and the classifier Name',
+    ],
+    [
+      'of features of two classes',
+      eClass('A', attribute('b_C')) + eClass('A_B', attribute('c')),
+      'RefsPackage.getA_B_C: the accessor of both the feature A.b_C and the feature A_B.c',
+    ],
+  ])('reports accessors of the same name, %s', async (_label, classifiers, message) => {
+    expect(await problems(classifiers)).toEqual([message]);
+  });
+
+  it.each([
+    ['classifier', eClass('a-b'), "the name of the classifier 'a-b' is not an identifier"],
+    ['feature', eClass('A', attribute('1st')), "A: the name of the feature '1st' is not an identifier"],
+    ['operation', eClass('A', operation('a b')), "A: the name of the operation 'a b' is not an identifier"],
+    ['parameter', eClass('A', operation('run', 'a.b')), "A.run: the name of the parameter 'a.b' is not an identifier"],
+    ['enum literal', eEnum('E', 'a-b'), "E: the name of the enum literal 'a-b' is not an identifier"],
+    ['feature', eClass('A', attribute('')), "A: the name of the feature '' is not an identifier"],
+  ])('reports the name of a %s that is no identifier', async (_kind, classifiers, message) => {
+    expect(await problems(classifiers)).toEqual([message]);
+  });
+
+  it('reports the name of a package that is no identifier', async () => {
+    expect(await problems(eClass('A'), 'my-refs')).toEqual(["the name of the package 'my-refs' is not an identifier"]);
+  });
+
+  it('accepts `$` and letters of any language', async () => {
+    expect(await problems(eClass('Größe', attribute('größe') + attribute('a$b') + operation('測る')))).toEqual([]);
+  });
+
+  it.each([
+    ['class `class`', eClass('class'), 'class: the name is reserved in TypeScript'],
+    ...['string', 'infer', 'keyof', 'readonly', 'unique'].flatMap((name) => [
+      [`class \`${name}\``, eClass(name), `${name}: the name is reserved in TypeScript`],
+      [`enum \`${name}\``, eEnum(name), `${name}: the name is reserved in TypeScript`],
+    ]),
+    ['enum `default`', eEnum('default'), 'default: the name is reserved in TypeScript'],
+    [
+      'parameter `default`',
+      eClass('A', operation('run', 'default')),
+      "A.run: the name of the parameter 'default' is reserved in TypeScript",
+    ],
+    [
+      'parameter `eval`',
+      eClass('A', operation('run', 'eval')),
+      "A.run: the name of the parameter 'eval' is reserved in TypeScript",
+    ],
+    [
+      'operation `constructor`',
+      eClass('A', operation('constructor')),
+      'A.constructor: the name of the operation is reserved in TypeScript',
+    ],
+    ['operation `new`', eClass('A', operation('new')), 'A.new: the name of the operation is reserved in TypeScript'],
+    ...['RefsPackage', 'RefsFactory', 'RefsFactoryImpl', 'RefsSwitch'].map((name) => [
+      `class \`${name}\``,
+      eClass(name),
+      `${name}: the name is that of a type generated for the package`,
+    ]),
+    ...['eContainer', 'eContainingFeature', 'eProxy', 'eDirectResource'].flatMap((name) =>
+      ['', 'upperBound="-1"'].map((flags) => [
+        `feature \`${name}\` ${flags}`,
+        eClass('A', attribute(name, flags)),
+        `A.${name}: the name is that of a field every generated class inherits`,
+      ])
+    ),
+  ])('reports the %s', async (_label, classifiers, message) => {
+    expect(await problems(classifiers!)).toEqual([message]);
+  });
+
+  it('accepts these names where they work', async () => {
+    const computed = (name: string) =>
+      `<eStructuralFeatures xsi:type="ecore:EAttribute" name="${name}" ${STRING}>` +
+      '<eAnnotations source="https://typemf.dev/generator/feature"><details key="get" value="return \'x\';"/></eAnnotations>' +
+      '</eStructuralFeatures>';
+    expect(
+      await problems(
+        eClass('A', attribute('class') + attribute('constructor') + operation('delete') + computed('eProxy')) +
+          eClass('RefsFactoryImpl', '', 'abstract="true"') +
+          eEnum('RefsPackage', 'default') +
+          '<eClassifiers xsi:type="ecore:EDataType" name="string" instanceClassName="java.lang.String"/>'
+      )
+    ).toEqual([]);
   });
 });

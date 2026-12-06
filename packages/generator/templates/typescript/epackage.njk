@@ -1,13 +1,14 @@
 {% set pkgClass = packageClassName(package) %}
+{% set ids = idsName(package) %}
 {% file pkgClass + ".ts" %}
 {% for name in metaclassAccessorCollisionTypeNames(package) %}
 {% set _ = useImport(name, "types", {foundational: true}) %}
 {% endfor %}
 
 /** The classifier, feature and operation IDs; plain numbers, safe to import from anywhere. */
-export const Ids = {
+export const {{ ids }} = {
 {% for classifier in package.getEClassifiers() %}
-  {{ classifier.getName() }}: { self: {{ classifier.getClassifierID() }}{% if isEClass(classifier) %}{% for feature in classifier.getEStructuralFeatures() %}, {{ feature.getName() }}: {{ feature.getFeatureID() }}{% endfor %}{% for op in classifier.getEOperations() %}, op{{ loop.index0 }}: {{ op.getOperationID() }}{% endfor %}{% endif %} },
+  {{ classifier.getName() }}: { self: {{ classifier.getClassifierID() }}{% if isEClass(classifier) %}{% for feature in classifier.getEStructuralFeatures() %}, {{ featureKey(feature) }}: {{ feature.getFeatureID() }}{% endfor %}{% for op in classifier.getEOperations() %}, op{{ loop.index0 }}: {{ op.getOperationID() }}{% endfor %}{% endif %} },
 {% endfor %}
 } as const;
 
@@ -16,20 +17,20 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 {% for classifier in package.getEClassifiers() %}
 {% set collision = metaclassAccessorCollision(classifier.getName(), package) %}
 {% if isEClass(classifier) %}
-  get{{ classifier.getName() }}(): {{ useImport("EClass", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EClass", "types", {foundational: true}) }};
 {% if collision %}
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
 {% endif %}
 {% for feature in classifier.getEStructuralFeatures() %}
-  get{{ classifier.getName() }}_{{ ucfirst(feature.getName()) }}(): {{ useImport("EReference", "types", {foundational: true}) if isEReference(feature) else useImport("EAttribute", "types", {foundational: true}) }};
+  {{ featureAccessor(feature) }}(): {{ useImport("EReference", "types", {foundational: true}) if isEReference(feature) else useImport("EAttribute", "types", {foundational: true}) }};
 {% endfor %}
 {% elif isEEnum(classifier) %}
-  get{{ classifier.getName() }}(): {{ useImport("EEnum", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EEnum", "types", {foundational: true}) }};
 {% if collision %}
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
 {% endif %}
 {% else %}
-  get{{ classifier.getName() }}(): {{ useImport("EDataType", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EDataType", "types", {foundational: true}) }};
 {% if collision %}
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
 {% endif %}
@@ -94,7 +95,7 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 {% if needsEnumLiteral %}{% set _ = useImport("EEnumLiteralImpl", "impl", {foundational: true}) %}{% endif %}
 {% if needsAnnotation %}{% set _ = useImport("EAnnotationImpl", "impl", {foundational: true}) %}{% endif %}
 {% set _ = useImport(pkgClass, "root", {foundational: false}) %}
-{% set _ = useImport("Ids", "root", {file: pkgClass, foundational: false}) %}
+{% set _ = useImport(ids, "root", {file: pkgClass, foundational: false}) %}
 {% set _ = useImport(factoryClassName(package), "root", {foundational: false}) %}
 {% set _ = useImport(factoryClassName(package) + "Impl", "impl", {foundational: false}) %}
 {% set _ = useImport("set" + pkgClass + "Ref", "impl", {file: pkgClass + "Ref", foundational: false}) %}
@@ -124,7 +125,7 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 #}
 {#- The expression for classifier `c`: its field for a classifier of this package, its package's accessor otherwise. #}
 {% macro classifierExpr(c) -%}
-{%- if c.getEPackage() == package -%}this._{{ c.getName() }}{%- else -%}{{ otherPackageClassifierExpr(c) }}{%- endif -%}
+{%- if c.getEPackage() == package -%}this.{{ packageField(c) }}{%- else -%}{{ otherPackageClassifierExpr(c) }}{%- endif -%}
 {%- endmacro %}
 {% macro bootstrapSet(targetExpr, beanSetterName, idsExpr, valueExpr) %}
 {% if options['generate-ecore'] %}
@@ -199,23 +200,21 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% for classifier in package.getEClassifiers() %}
 {% if isEClass(classifier) %}
-  private readonly _{{ classifier.getName() }}: EClassImpl;
+  private readonly {{ packageField(classifier) }}: EClassImpl;
 {% for feature in classifier.getEStructuralFeatures() %}
-  private readonly _{{ classifier.getName() }}_{{ feature.getName() }}: {{ "EReferenceImpl" if isEReference(feature) else "EAttributeImpl" }};
+  private readonly {{ packageField(feature) }}: {{ "EReferenceImpl" if isEReference(feature) else "EAttributeImpl" }};
 {% endfor %}
 {% for op in classifier.getEOperations() %}
-{% set opIndex = loop.index0 %}
-  {#- Indexed by position, not name - operations can be overloaded (the same name, several signatures),
-      so a name alone would collide; position is always unique. #}
-  private readonly _{{ classifier.getName() }}_op{{ opIndex }}: EOperationImpl;
+  {#- Counted, not named: operations can be overloaded (see packageFields). #}
+  private readonly {{ packageField(op) }}: EOperationImpl;
 {% for param in op.getEParameters() %}
-  private readonly _{{ classifier.getName() }}_op{{ opIndex }}_p{{ loop.index0 }}: EParameterImpl;
+  private readonly {{ packageField(param) }}: EParameterImpl;
 {% endfor %}
 {% endfor %}
 {% elif isEEnum(classifier) %}
-  private readonly _{{ classifier.getName() }}: EEnumImpl;
+  private readonly {{ packageField(classifier) }}: EEnumImpl;
 {% else %}
-  private readonly _{{ classifier.getName() }}: EDataTypeImpl;
+  private readonly {{ packageField(classifier) }}: EDataTypeImpl;
 {% endif %}
 {% endfor %}
 
@@ -253,25 +252,25 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     // declaration order.
 {% for classifier in package.getEClassifiers() %}
 {% if isEClass(classifier) %}
-    this._{{ classifier.getName() }} = new EClassImpl();
-{{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
-    this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
-{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
+    this.{{ packageField(classifier) }} = new EClassImpl();
+{{ bootstrapSet("this." + packageField(classifier), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
+    this.{{ packageField(classifier) }}.setClassifierID({{ ids }}.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this." + packageField(classifier), classifier) -}}
 {#- An interface counts as abstract, as in the packages EMF generates (GenClass.getAbstractFlag()). -#}
 {% if classifier.isAbstract() or classifier.isInterface() %}
-{{ bootstrapSet("this._" + classifier.getName(), "setAbstract", "Ids.EClass.abstract", "true") }}
+{{ bootstrapSet("this." + packageField(classifier), "setAbstract", "Ids.EClass.abstract", "true") }}
 {% endif %}
 {% if classifier.isInterface() %}
-{{ bootstrapSet("this._" + classifier.getName(), "setInterface", "Ids.EClass.interface", "true") }}
+{{ bootstrapSet("this." + packageField(classifier), "setInterface", "Ids.EClass.interface", "true") }}
 {% endif %}
-{{ emitAnnotations("this._" + classifier.getName(), classifier) }}
-{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this._" + classifier.getName()) }}
+{{ emitAnnotations("this." + packageField(classifier), classifier) }}
+{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this." + packageField(classifier)) }}
 {% elif isEEnum(classifier) %}
-    this._{{ classifier.getName() }} = new EEnumImpl();
-{{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
-    this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
-{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
-{{ emitSerializable("this._" + classifier.getName(), classifier) -}}
+    this.{{ packageField(classifier) }} = new EEnumImpl();
+{{ bootstrapSet("this." + packageField(classifier), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
+    this.{{ packageField(classifier) }}.setClassifierID({{ ids }}.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this." + packageField(classifier), classifier) -}}
+{{ emitSerializable("this." + packageField(classifier), classifier) -}}
 {% for literal in classifier.getELiterals() %}
     {
       const literal = new EEnumLiteralImpl();
@@ -281,8 +280,8 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {{ emitAnnotations("literal", literal) }}
 {% if options['generate-ecore'] %}
       // eEnum is not changeable, so both ends of the opposite are set directly.
-      this._{{ classifier.getName() }}.eBootstrapList(Ids.EEnum.eLiterals).add(literal);
-      literal.eBasicSetValue(Ids.EEnumLiteral.eEnum, this._{{ classifier.getName() }});
+      this.{{ packageField(classifier) }}.eBootstrapList(Ids.EEnum.eLiterals).add(literal);
+      literal.eBasicSetValue(Ids.EEnumLiteral.eEnum, this.{{ packageField(classifier) }});
 {% else %}
       {#- addLiteral() no longer exists - @typemf/core's own EEnumImpl/EEnumLiteralImpl are
           themselves now generated (self-hosted) classes, properly extending EObjectImpl, so the
@@ -290,20 +289,20 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
           (the same standard mechanism every other generated opposite-maintained containment
           reference already relies on) - the old convenience existed specifically to work around
           hand-written EEnumLiteralImpl NOT extending EObjectImpl, which is no longer true. #}
-      this._{{ classifier.getName() }}.getELiterals().add(literal);
+      this.{{ packageField(classifier) }}.getELiterals().add(literal);
 {% endif %}
     }
 {% endfor %}
-{{ emitAnnotations("this._" + classifier.getName(), classifier) }}
-{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this._" + classifier.getName()) }}
+{{ emitAnnotations("this." + packageField(classifier), classifier) }}
+{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this." + packageField(classifier)) }}
 {% else %}
-    this._{{ classifier.getName() }} = new EDataTypeImpl();
-{{ bootstrapSet("this._" + classifier.getName(), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
-    this._{{ classifier.getName() }}.setClassifierID(Ids.{{ classifier.getName() }}.self);
-{{ emitInstanceClass("this._" + classifier.getName(), classifier) -}}
-{{ emitSerializable("this._" + classifier.getName(), classifier) -}}
-{{ emitAnnotations("this._" + classifier.getName(), classifier) }}
-{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this._" + classifier.getName()) }}
+    this.{{ packageField(classifier) }} = new EDataTypeImpl();
+{{ bootstrapSet("this." + packageField(classifier), "setName", "Ids.ENamedElement.name", jsString(classifier.getName())) }}
+    this.{{ packageField(classifier) }}.setClassifierID({{ ids }}.{{ classifier.getName() }}.self);
+{{ emitInstanceClass("this." + packageField(classifier), classifier) -}}
+{{ emitSerializable("this." + packageField(classifier), classifier) -}}
+{{ emitAnnotations("this." + packageField(classifier), classifier) }}
+{{ bootstrapAdd("this", "getEClassifiers", "Ids.EPackage.eClassifiers", "this." + packageField(classifier)) }}
 {% endif %}
 {% endfor %}
 
@@ -311,8 +310,8 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     // ones referenced as a feature's eType) already exists.
 {% for classifier in eClassesOf(package) %}
 {% for feature in classifier.getEStructuralFeatures() %}
-    this._{{ classifier.getName() }}_{{ feature.getName() }} = new {{ "EReferenceImpl" if isEReference(feature) else "EAttributeImpl" }}();
-{% set fieldExpr = "this._" + classifier.getName() + "_" + feature.getName() %}
+    this.{{ packageField(feature) }} = new {{ "EReferenceImpl" if isEReference(feature) else "EAttributeImpl" }}();
+{% set fieldExpr = "this." + packageField(feature) %}
 {{ bootstrapSet(fieldExpr, "setName", "Ids.ENamedElement.name", jsString(feature.getName())) }}
 {% if feature.getEType() %}
 {{ bootstrapSet(fieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(feature.getEType())) }}
@@ -341,14 +340,14 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% if feature.getDefaultValueLiteral() !== undefined %}
 {{ bootstrapSet(fieldExpr, "setDefaultValueLiteral", "Ids.EStructuralFeature.defaultValueLiteral", jsString(feature.getDefaultValueLiteral())) }}
 {% endif %}
-    {{ fieldExpr }}.setFeatureID(Ids.{{ classifier.getName() }}.{{ feature.getName() }});
+    {{ fieldExpr }}.setFeatureID({{ ids }}.{{ classifier.getName() }}.{{ featureKey(feature) }});
     {#- containerClass: the concrete implementation class the feature is declared on - the closest
         TypeScript has to Java's own containerClass semantics (Class<?>, e.g. EClassifier.class in the
         real EMF bootstrap this mirrors). Real EMF uses the DECLARED INTERFACE's class object; TypeScript
         interfaces don't exist as runtime values at all, so the concrete Impl class - the only thing
         actually inspectable at runtime here - is the deliberate, disclosed adaptation. #}
     {{ fieldExpr }}.setContainerClass({{ useImport(classifier.getName() + "Impl", "impl", {foundational: false}) }});
-{{ bootstrapSet(fieldExpr, "setEContainingClass", "Ids.EStructuralFeature.eContainingClass", "this._" + classifier.getName()) }}
+{{ bootstrapSet(fieldExpr, "setEContainingClass", "Ids.EStructuralFeature.eContainingClass", "this." + packageField(classifier)) }}
 {% if isEReference(feature) %}
 {{ bootstrapSet(fieldExpr, "setContainment", "Ids.EReference.containment", 'true' if feature.isContainment() else 'false') }}
 {% if not feature.isResolveProxies() %}
@@ -360,7 +359,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% endif %}
 {% endif %}
 {{ emitAnnotations(fieldExpr, feature) }}
-{{ bootstrapAdd("this._" + classifier.getName(), "getEStructuralFeatures", "Ids.EClass.eStructuralFeatures", fieldExpr) }}
+{{ bootstrapAdd("this." + packageField(classifier), "getEStructuralFeatures", "Ids.EClass.eStructuralFeatures", fieldExpr) }}
 {% endfor %}
 {% endfor %}
 
@@ -369,7 +368,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% for classifier in metadataEClassesOf(package) %}
 {% for op in classifier.getEOperations() %}
 {% set opIndex = loop.index0 %}
-{% set opFieldExpr = "this._" + classifier.getName() + "_op" + opIndex %}
+{% set opFieldExpr = "this." + packageField(op) %}
     {{ opFieldExpr }} = new EOperationImpl();
 {{ bootstrapSet(opFieldExpr, "setName", "Ids.ENamedElement.name", jsString(op.getName())) }}
 {% if op.getEType() %}
@@ -380,10 +379,10 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {{ bootstrapSet(opFieldExpr, "setUpperBound", "Ids.ETypedElement.upperBound", op.getUpperBound()) }}
 {{ bootstrapSet(opFieldExpr, "setOrdered", "Ids.ETypedElement.ordered", op.isOrdered()) }}
 {{ bootstrapSet(opFieldExpr, "setUnique", "Ids.ETypedElement.unique", op.isUnique()) }}
-{{ bootstrapSet(opFieldExpr, "setEContainingClass", "Ids.EOperation.eContainingClass", "this._" + classifier.getName()) }}
-    {{ opFieldExpr }}.setOperationID(Ids.{{ classifier.getName() }}.op{{ opIndex }});
+{{ bootstrapSet(opFieldExpr, "setEContainingClass", "Ids.EOperation.eContainingClass", "this." + packageField(classifier)) }}
+    {{ opFieldExpr }}.setOperationID({{ ids }}.{{ classifier.getName() }}.op{{ opIndex }});
 {% for param in op.getEParameters() %}
-{% set paramFieldExpr = opFieldExpr + "_p" + loop.index0 %}
+{% set paramFieldExpr = "this." + packageField(param) %}
     {{ paramFieldExpr }} = new EParameterImpl();
 {{ bootstrapSet(paramFieldExpr, "setName", "Ids.ENamedElement.name", jsString(param.getName())) }}
 {% if param.getEType() %}
@@ -400,20 +399,20 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {{ bootstrapAdd(opFieldExpr, "getEExceptions", "Ids.EOperation.eExceptions", classifierExpr(exception)) }}
 {% endfor %}
 {{ emitAnnotations(opFieldExpr, op) }}
-{{ bootstrapAdd("this._" + classifier.getName(), "getEOperations", "Ids.EClass.eOperations", opFieldExpr) }}
+{{ bootstrapAdd("this." + packageField(classifier), "getEOperations", "Ids.EClass.eOperations", opFieldExpr) }}
 {% endfor %}
 {% endfor %}
 
     // Pass 3: every classifier's owning package (self-referential, so must
     // come after pass 1 creates them all).
 {% for classifier in package.getEClassifiers() %}
-{{ bootstrapSet("this._" + classifier.getName(), "setEPackage", "Ids.EClassifier.ePackage", "this") }}
+{{ bootstrapSet("this." + packageField(classifier), "setEPackage", "Ids.EClassifier.ePackage", "this") }}
 {% endfor %}
 
     // Pass 4: supertypes.
 {% for classifier in metadataEClassesOf(package) %}
 {% for parent in classifier.getESuperTypes() %}
-{{ bootstrapAdd("this._" + classifier.getName(), "getESuperTypes", "Ids.EClass.eSuperTypes", classifierExpr(parent)) }}
+{{ bootstrapAdd("this." + packageField(classifier), "getESuperTypes", "Ids.EClass.eSuperTypes", classifierExpr(parent)) }}
 {% endfor %}
 {% endfor %}
 
@@ -424,11 +423,11 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% if isEReference(feature) %}
 {% set opposite = feature.getEOpposite() %}
 {% if opposite and opposite.getEContainingClass().getEPackage() == package %}
-{{ bootstrapSet("this._" + classifier.getName() + "_" + feature.getName(), "setEOpposite", "Ids.EReference.eOpposite", "this._" + opposite.getEContainingClass().getName() + "_" + opposite.getName()) }}
+{{ bootstrapSet("this." + packageField(feature), "setEOpposite", "Ids.EReference.eOpposite", "this." + packageField(opposite)) }}
 {% endif %}
 {% for key in feature.getEKeys() %}
 {% if key.getEContainingClass().getEPackage() == package %}
-{{ bootstrapAdd("this._" + classifier.getName() + "_" + feature.getName(), "getEKeys", "Ids.EReference.eKeys", "this._" + key.getEContainingClass().getName() + "_" + key.getName()) }}
+{{ bootstrapAdd("this." + packageField(feature), "getEKeys", "Ids.EReference.eKeys", "this." + packageField(key)) }}
 {% endif %}
 {% endfor %}
 {% endif %}
@@ -448,46 +447,46 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% set collision = metaclassAccessorCollision(classifier.getName(), package) %}
 {% if isEClass(classifier) %}
 {% if collision %}
-  get{{ classifier.getName() }}(): {{ useImport("EClass", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EClass", "types", {foundational: true}) }};
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
   get{{ classifier.getName() }}({{ optionalParamList(collision) }}): EClass | {{ tsOperationReturnType(collision) }} {
-    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this._{{ classifier.getName() }};
+    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this.{{ packageField(classifier) }};
     return super.get{{ classifier.getName() }}({{ argList(collision) }});
   }
 {% else %}
-  get{{ classifier.getName() }}(): {{ useImport("EClass", "types", {foundational: true}) }} {
-    return this._{{ classifier.getName() }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EClass", "types", {foundational: true}) }} {
+    return this.{{ packageField(classifier) }};
   }
 {% endif %}
 {% for feature in classifier.getEStructuralFeatures() %}
-  get{{ classifier.getName() }}_{{ ucfirst(feature.getName()) }}(): {{ useImport("EReference", "types", {foundational: true}) if isEReference(feature) else useImport("EAttribute", "types", {foundational: true}) }} {
-    return this._{{ classifier.getName() }}_{{ feature.getName() }};
+  {{ featureAccessor(feature) }}(): {{ useImport("EReference", "types", {foundational: true}) if isEReference(feature) else useImport("EAttribute", "types", {foundational: true}) }} {
+    return this.{{ packageField(feature) }};
   }
 {% endfor %}
 {% elif isEEnum(classifier) %}
 {% if collision %}
-  get{{ classifier.getName() }}(): {{ useImport("EEnum", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EEnum", "types", {foundational: true}) }};
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
   get{{ classifier.getName() }}({{ optionalParamList(collision) }}): EEnum | {{ tsOperationReturnType(collision) }} {
-    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this._{{ classifier.getName() }};
+    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this.{{ packageField(classifier) }};
     return super.get{{ classifier.getName() }}({{ argList(collision) }});
   }
 {% else %}
-  get{{ classifier.getName() }}(): {{ useImport("EEnum", "types", {foundational: true}) }} {
-    return this._{{ classifier.getName() }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EEnum", "types", {foundational: true}) }} {
+    return this.{{ packageField(classifier) }};
   }
 {% endif %}
 {% else %}
 {% if collision %}
-  get{{ classifier.getName() }}(): {{ useImport("EDataType", "types", {foundational: true}) }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EDataType", "types", {foundational: true}) }};
   get{{ classifier.getName() }}({{ paramList(collision) }}): {{ tsOperationReturnType(collision) }};
   get{{ classifier.getName() }}({{ optionalParamList(collision) }}): EDataType | {{ tsOperationReturnType(collision) }} {
-    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this._{{ classifier.getName() }};
+    if ({{ collision.getEParameters().get(0).getName() }} === undefined) return this.{{ packageField(classifier) }};
     return super.get{{ classifier.getName() }}({{ argList(collision) }});
   }
 {% else %}
-  get{{ classifier.getName() }}(): {{ useImport("EDataType", "types", {foundational: true}) }} {
-    return this._{{ classifier.getName() }};
+  {{ classifierAccessor(classifier) }}(): {{ useImport("EDataType", "types", {foundational: true}) }} {
+    return this.{{ packageField(classifier) }};
   }
 {% endif %}
 {% endif %}

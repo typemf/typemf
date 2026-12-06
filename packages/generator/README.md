@@ -121,6 +121,29 @@ A class with several supertypes, such as `Shape extends Named, Scaled`, is gener
 - Generic supertypes (`eGenericSuperTypes`) are not supported yet. Those of an `.ecore` file are
   ignored; in a package built in code, one that is missing from `eSuperTypes` stops the generation.
 
+`Ids`, in `LibraryPackage.ts`, holds the IDs as plain numbers: `Ids.Book.self` is the ID of the class
+`Book`, `Ids.Book.title` that of its feature `title`, and `Ids.Book.op0` that of its first operation.
+
+Where a name of the model is one the generated code has itself, the generated name gets a `_`. The
+model keeps its names.
+
+| Name in the model                                                                       | Generated name                                |
+| --------------------------------------------------------------------------------------- | --------------------------------------------- |
+| a feature `self`, `op0`, `op1`, … or `__proto__`                                        | `Ids.Book.self_`, `Ids.Book.op0_`, …          |
+| a class `Ids`                                                                           | `Ids_` for the object with the IDs            |
+| a classifier with the name of a getter of `EPackage`: `Name`, `NsURI`, `EClassifier`, … | `getName_()`, `getNsURI_()`, … on the package |
+
+These names stop the generation with a message:
+
+- a name that is not an identifier, such as `first-name`
+- a class, enum or parameter named as a reserved word of TypeScript (`class`, `default`), and an
+  operation `constructor` or `new`
+- a class named as a type generated for the package (`LibraryPackage`, `LibraryFactory`,
+  `LibrarySwitch`; `LibraryFactoryImpl` too, unless it is abstract)
+- a feature `eContainer`, `eContainingFeature`, `eProxy` or `eDirectResource`, unless it is computed
+- names that give two accessors of the package the same name, such as a class `A_B` and a feature `b`
+  of a class `A` (`getA_B()`)
+
 All files are regenerated on every run; don't edit them. To customize a class, subclass its
 `Impl` class and pass a factory that creates your subclass to `LibraryPackageImpl.init(factory)`,
 before anything accesses `LibraryPackageImpl.eINSTANCE`.
