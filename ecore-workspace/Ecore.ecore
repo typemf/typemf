@@ -548,9 +548,10 @@
     <eAnnotations source="https://typemf.dev/generator">
       <details key="documentation" value="Creates instances of a package's classes and converts data values to and from strings."/>
     </eAnnotations>
-    <eOperations name="create" eType="#//EObject" lowerBound="1">
+    <eOperations name="create" eType="#//EObject">
       <eParameters name="eClass" eType="#//EClass"/>
       <eAnnotations source="https://typemf.dev/generator">
+        <details key="required" value="true"/>
         <details key="documentation" value="Creates an instance of `eClass`. A class this factory has no generated code for gets a dynamic instance.&#10;&#10;@throws Error if `eClass` is abstract or an interface."/>
         <details key="body" value="if (eClass.isAbstract() || eClass.isInterface()) {&#10;  throw new Error(`Cannot create an instance of '${eClass.getName()}': it is abstract or an interface.`);&#10;}&#10;console.warn(&#10;  `No factory recognizes classifier id ${eClass.getClassifierID()} (${eClass.getName()}) - falling back to a DynamicEObjectImpl. ` +&#10;    'Add a concrete factory for it to avoid this.'&#10;);&#10;return new DynamicEObjectImpl(eClass);"/>
       </eAnnotations>

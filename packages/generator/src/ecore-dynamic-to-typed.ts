@@ -20,6 +20,7 @@ import {
   EReferenceImpl,
   EStructuralFeature,
   getProxyURI,
+  isEDataType,
   isEClassifier,
   resolveAgainstPackage,
   type EGenericType,
@@ -197,6 +198,8 @@ export function convertDynamicEcoreToTyped(
     const instanceTypeName = byName<string>(dyn, 'instanceTypeName');
     if (instanceTypeName !== undefined && instanceTypeName !== '') real.setInstanceTypeName(instanceTypeName);
 
+    if (isEDataType(real) && byName<boolean>(dyn, 'serializable') === false) real.setSerializable(false);
+
     if (kind === 'EClass') {
       const c = real as EClass;
       if (byName<boolean>(dyn, 'abstract')) c.setAbstract(true);
@@ -229,6 +232,7 @@ export function convertDynamicEcoreToTyped(
         if (byName<boolean>(dynFeature, 'containment')) r.setContainment(true);
         if (byName<boolean>(dynFeature, 'resolveProxies') === false) r.setResolveProxies(false);
         r.setEContainingClass(realClass);
+        copyTypedElementFlags(dynFeature, r);
         copyFeatureFlags(dynFeature, r);
         copyAnnotations(dynFeature, r);
         realClass.getEStructuralFeatures().add(r);
@@ -241,6 +245,7 @@ export function convertDynamicEcoreToTyped(
         if (typeof lowerBound === 'number') a.setLowerBound(lowerBound);
         if (typeof upperBound === 'number') a.setUpperBound(upperBound);
         if (byName<boolean>(dynFeature, 'iD')) a.setID(true);
+        copyTypedElementFlags(dynFeature, a);
         copyFeatureFlags(dynFeature, a); // now copies defaultValueLiteral too - see copyFeatureFlags
         a.setEContainingClass(realClass);
         copyAnnotations(dynFeature, a);
@@ -253,6 +258,7 @@ export function convertDynamicEcoreToTyped(
       const op = new EOperationImpl();
       op.setName(byName<string>(dynOp, 'name') ?? '');
       applyType(dynOp, op);
+      copyTypedElementFlags(dynOp, op);
       copyAnnotations(dynOp, op);
       const opLowerBound = byName<number>(dynOp, 'lowerBound');
       const opUpperBound = byName<number>(dynOp, 'upperBound');
@@ -262,6 +268,7 @@ export function convertDynamicEcoreToTyped(
         const param = new EParameterImpl();
         param.setName(byName<string>(dynParam, 'name') ?? '');
         applyType(dynParam, param);
+        copyTypedElementFlags(dynParam, param);
         const paramLowerBound = byName<number>(dynParam, 'lowerBound');
         const paramUpperBound = byName<number>(dynParam, 'upperBound');
         if (typeof paramLowerBound === 'number') param.setLowerBound(paramLowerBound);
@@ -291,13 +298,15 @@ export function convertDynamicEcoreToTyped(
     }
   }
 
-  // Pass 5: eOpposite (every feature on every class now exists).
+  // Pass 5: eOpposite and eKeys (every feature on every class now exists).
   for (const [dynFeature, realFeature] of featureMap) {
+    if (!(realFeature instanceof EReferenceImpl)) continue;
     const dynOpposite = byNameRaw(dynFeature, 'eOpposite') as EObject | undefined;
-    if (!dynOpposite) continue;
-    const realOpposite = featureMap.get(dynOpposite);
-    if (realOpposite && 'setEOpposite' in realFeature) {
-      (realFeature as EReferenceImpl).setEOpposite(realOpposite as EReferenceImpl);
+    const realOpposite = dynOpposite && featureMap.get(dynOpposite);
+    if (realOpposite) realFeature.setEOpposite(realOpposite as EReferenceImpl);
+    for (const dynKey of listByName(dynFeature, 'eKeys')) {
+      const realKey = featureMap.get(dynKey);
+      if (realKey instanceof EAttributeImpl) realFeature.getEKeys().add(realKey);
     }
   }
 
@@ -362,6 +371,15 @@ function copyFeatureFlags(dyn: EObject, real: EStructuralFeature): void {
   if (byName<boolean>(dyn, 'unsettable')) real.setUnsettable(true);
   const defaultValueLiteral = byName<string>(dyn, 'defaultValueLiteral');
   if (defaultValueLiteral !== undefined) real.setDefaultValueLiteral(defaultValueLiteral);
+}
+
+/**
+ * Copies ordered/unique from a dynamic typed element (feature, operation or parameter) onto the real
+ * one. Both default to true, so only a false one is set.
+ */
+function copyTypedElementFlags(dyn: EObject, real: ETypedElement): void {
+  if (byName<boolean>(dyn, 'ordered') === false) real.setOrdered(false);
+  if (byName<boolean>(dyn, 'unique') === false) real.setUnique(false);
 }
 
 /** Reads a named feature's value reflectively, off whatever classifier `obj` happens to be an instance of. */

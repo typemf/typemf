@@ -61,6 +61,8 @@ As in EMF:
   sets a token that is already parsed at once and one further down the document at the end, so
   for `next="c a"` it keeps `c`; TypeMF takes `a`.
 - An attribute that holds its default value, or that is set without a value, is not written.
+- An attribute whose data type has `serializable="false"` is not written, as EMF treats it as
+  transient. A value in the document still loads.
 - `href=""` loads as a reference to the document itself.
 - Objects are addressed by their ID attribute if their class has one, otherwise by position
   (`//@books.2`).

@@ -108,6 +108,7 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 | -------------------------------------- | ------------------------------- | ------------------ | ------------------------------------------------- |
 | `https://typemf.dev/generator`         | `documentation`                 | any element        | TSDoc comment                                     |
 | `https://typemf.dev/generator`         | `body`                          | operation          | TypeScript method body                            |
+| `https://typemf.dev/generator`         | `required`                      | operation          | `true`: the return type is never `undefined`      |
 | `https://typemf.dev/generator`         | `type`                          | data type          | TypeScript type the data type maps to             |
 | `https://typemf.dev/generator/feature` | `get`, `set`, `unset`           | structural feature | custom getter, setter and `eUnset` body           |
 | `https://typemf.dev/generator/import`  | `type`, `from`, `internal-from` | data type          | symbol to import and the module to import it from |
@@ -115,6 +116,10 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/emf/2002/Ecore`,
 `body` from `http://www.eclipse.org/emf/2002/GenModel`. An operation without a body throws when
 called.
+
+An operation's return type includes `undefined` when its lower bound is 0 and its type is not a
+primitive. `required="true"` leaves `undefined` out and keeps the lower bound, as Ecore's
+`EFactory.create(eClass): EObject`, which has the lower bound 0 as in EMF.
 
 A data type's TypeScript type is, in this order: its `type`; the `type` of Ecore's data type with
 the same Java class (`int` gives `EInt`'s `number`, `java.util.Date` `EDate`'s `Date`), imported

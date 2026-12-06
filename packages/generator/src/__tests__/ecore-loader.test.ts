@@ -1,8 +1,9 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EClass, EcorePackageImpl } from '@typemf/core';
+import { EClass, EcorePackageImpl, EDataType, EReference } from '@typemf/core';
 import { loadEcorePackage } from '../ecore-loader.js';
 import { generate } from '../generate.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
@@ -94,6 +95,55 @@ describe('loadEcorePackage', () => {
 
   it('throws for a missing file', async () => {
     await expect(loadEcorePackage(join(dir, 'does-not-exist.ecore'))).rejects.toThrow();
+  });
+});
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
+
+describe('loadEcorePackage - unique and ordered (#34)', () => {
+  it('keeps unique="false" and ordered="false" of features', async () => {
+    const pkg = await loadEcorePackage(join(FIXTURES, 'lists.ecore'));
+
+    const expression = pkg.getEClassifier('Expression') as EClass;
+    const operators = expression.getEStructuralFeature('operators')!;
+    const tags = expression.getEStructuralFeature('tags')!;
+    expect(operators.isUnique()).toBe(false);
+    expect(operators.isOrdered()).toBe(true);
+    expect(tags.isUnique()).toBe(true);
+    expect(tags.isOrdered()).toBe(false);
+  });
+
+  it('keeps unique="false" and ordered="false" of operations and parameters', async () => {
+    const pkg = await loadEcorePackage(join(FIXTURES, 'flags.ecore'));
+
+    const find = (pkg.getEClassifier('Node') as EClass).getEOperations().get(0);
+    expect(find.isUnique()).toBe(false);
+    expect(find.isOrdered()).toBe(false);
+    expect(find.getLowerBound()).toBe(1);
+    expect(find.getUpperBound()).toBe(-1);
+    const keys = find.getEParameters().get(0);
+    expect(keys.isUnique()).toBe(false);
+    expect(keys.isOrdered()).toBe(false);
+  });
+
+  it('keeps serializable="false", interface="true", resolveProxies="false" and eKeys', async () => {
+    const pkg = await loadEcorePackage(join(FIXTURES, 'flags.ecore'));
+
+    expect((pkg.getEClassifier('Blob') as EDataType).isSerializable()).toBe(false);
+    expect((pkg.getEClassifier('Color') as EDataType).isSerializable()).toBe(false);
+    const named = pkg.getEClassifier('Named') as EClass;
+    expect(named.isInterface()).toBe(true);
+    expect(named.isAbstract()).toBe(true);
+    const node = pkg.getEClassifier('Node') as EClass;
+    expect(node.isInterface()).toBe(false);
+    const children = node.getEStructuralFeature('children') as EReference;
+    const links = node.getEStructuralFeature('links') as EReference;
+    expect(children.isResolveProxies()).toBe(false);
+    expect(children.getEKeys().toArray()).toEqual([named.getEStructuralFeature('name')]);
+    expect(links.isResolveProxies()).toBe(false);
+    expect(links.isUnique()).toBe(false);
+    expect(links.isOrdered()).toBe(false);
+    expect(links.getEKeys().isEmpty()).toBe(true);
   });
 });
 
