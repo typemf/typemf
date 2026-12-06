@@ -15,6 +15,7 @@ import {
   hasStoredManyValuedFeature,
   docComment,
   eClassesOf,
+  ecoreEObjectOf,
   factoryClassName,
   findEClassByName,
   groupOperationsByName,
@@ -40,6 +41,7 @@ import {
   jsString,
   mergedParamList,
   mergedReturnType,
+  metadataEClassesOf,
   featureGetter,
   featureSetter,
   featureUnsetter,
@@ -144,6 +146,8 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('referencedApiTypes', referencedApiTypes);
     env.addGlobal('referencedOperationTypes', referencedOperationTypes);
     env.addGlobal('eClassesOf', eClassesOf);
+    env.addGlobal('metadataEClassesOf', metadataEClassesOf);
+    env.addGlobal('ecoreEObjectOf', ecoreEObjectOf);
     env.addGlobal('concreteEClassesOf', concreteEClassesOf);
     env.addGlobal('singleValuedFeatures', singleValuedFeatures);
     env.addGlobal('trivialDerivedFormula', trivialDerivedFormula);

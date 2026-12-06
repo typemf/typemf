@@ -281,15 +281,10 @@ export function trivialDerivedFormula(feature: EStructuralFeature): string | und
 
 /**
  * The TypeScript type name for a classifier's scalar form (no EList
- * wrapping). `undefined` specifically means "this feature's type is
- * Ecore's own EObject classifier" - the generator never produces its own
- * api/gen/impl files for a classifier named "EObject" (matches the
- * existing no-declared-supertype convention, which already falls back to
- * the real @typemf/core EObject rather than generating a redundant,
- * shadowing one - see eclass.njk / main.njk). The dynamic-to-typed
- * conversion step that builds a real metamodel from a parsed .ecore file
- * deliberately leaves such a feature's eType unset for exactly this
- * reason, so `undefined` reaching here always means EObject.
+ * wrapping). `undefined`, a feature without a type, reads as @typemf/core's
+ * EObject; so does a type that is a user's class named "EObject", which the
+ * conversion of a parsed .ecore file leaves out (see
+ * ecore-dynamic-to-typed.ts).
  */
 export function tsScalarType(type: EClassifier | ETypedElement | undefined): string {
   if (type !== undefined && isTypedElement(type)) return tsTypeReference(type.getEType(), type.getEGenericType());
@@ -357,11 +352,7 @@ export function genericArgumentClassifiers(genericType: EGenericType | undefined
 function tsBaseType(classifier: EClassifier | undefined): string {
   if (!classifier) {
     // Emitting a bare "EObject" is a real reference to the foundational
-    // type - record it, same as any other emitted type. (Missed by the
-    // first cut of the import-collector rewrite: confirmed against real
-    // Ecore.ecore, where EAnnotation.contents/references - typed EObject,
-    // whose eType the loader deliberately leaves unset - generated an
-    // "EObject" with no import at all.)
+    // type - record it, same as any other emitted type.
     importCollector.add({ name: 'EObject', location: 'types', foundational: true });
     return 'EObject';
   }
@@ -1488,11 +1479,27 @@ export function detailsEntries(annotation: EAnnotation): { key: string; value: s
   return [...annotation.getDetails()].map((entry) => ({ key: entry.getKey() ?? '', value: entry.getValue() ?? '' }));
 }
 
+/** The classes of `pkg` that code is generated for: all but one named EObject, which is @typemf/core's hand-written one. */
 export function eClassesOf(pkg: EPackage): EClass[] {
   return pkg
     .getEClassifiers()
     .toArray()
     .filter((c): c is EClass => isEClass(c) && c.getName() !== 'EObject');
+}
+
+/** The classes of `pkg` that the generated package describes: those of {@link eClassesOf} and Ecore's own EObject. */
+export function metadataEClassesOf(pkg: EPackage): EClass[] {
+  const eObject = ecoreEObjectOf(pkg);
+  return pkg
+    .getEClassifiers()
+    .toArray()
+    .filter((c): c is EClass => isEClass(c) && (c.getName() !== 'EObject' || c === eObject));
+}
+
+/** Ecore's own EObject, if `pkg` is Ecore, as EMF's `GenClass.isEObject()`; undefined for a user's class of that name. */
+export function ecoreEObjectOf(pkg: EPackage): EClass | undefined {
+  const classifier = pkg.getEClassifier('EObject');
+  return classifier && isEClass(classifier) && isEcoreClassifier(classifier) ? classifier : undefined;
 }
 
 /** The classes that can have instances: neither abstract nor an interface, as EMF's GenClass.isAbstract(). */

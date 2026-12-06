@@ -81,6 +81,10 @@ A value starting with `./` or `../` is the folder of the other package's generat
 to `outputDir`. Any other value is a module name that exports its types and its `PackageImpl`.
 Classifiers of Ecore need no entry. Supertypes from another package are not supported yet.
 
+A reference to any object is typed Ecore's `EObject`
+(`eType="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"`). Its TypeScript type is
+`EObject`, and its type in the generated package is Ecore's `EObject` class.
+
 ## Generated code
 
 For a package `library` with the classes `Library`, `Writer` and `Book`:

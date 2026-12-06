@@ -1,10 +1,8 @@
 import { EPackage } from '../metamodel/types/EPackage.js';
 import { EObject } from '../metamodel/types/EObject.js';
 import { EStructuralFeature } from '../metamodel/types/EStructuralFeature.js';
-import { EClassifier } from '../metamodel/types/EClassifier.js';
 import { EReference } from '../metamodel/types/EReference.js';
 import { BasicEList } from '../metamodel/impl/BasicEList.js';
-import { EcorePackageImpl } from '../metamodel/impl/EcorePackageImpl.js';
 import { EObjectImpl } from '../metamodel/impl/EObjectImpl.js';
 import { isEClass, isENamedElement, isEReference } from '../metamodel/util/EcoreTypeGuards.js';
 import { EPackageRegistry } from '../registry/epackage-registry.js';
@@ -202,7 +200,7 @@ export class ResourceSetImpl implements ResourceSet {
     }
     if (target.eIsProxy()) return fail(new Error(`The proxy ${label} resolved to another proxy.`));
     const type = feature.getEType();
-    if (type && !type.eIsProxy() && !isEcoreEObject(type) && !type.isInstance(target)) {
+    if (type && !type.eIsProxy() && !type.isInstance(target)) {
       return fail(
         new Error(
           `The proxy ${label} stands for a ${target.eClass().getName() ?? '<unnamed>'}, not a ${type.getName() ?? '<unnamed>'}.`
@@ -233,11 +231,6 @@ function isResource(target: Resource | EObject): target is Resource {
  */
 function isReplaceable(feature: EReference): boolean {
   return feature.isResolveProxies() && !feature.isDerived();
-}
-
-/** Ecore's `EObject` class, of which every object is an instance, as in EMF. */
-function isEcoreEObject(type: EClassifier): boolean {
-  return type.getName() === 'EObject' && type.getEPackage()?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
 }
 
 /**

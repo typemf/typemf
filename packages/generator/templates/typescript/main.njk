@@ -1,9 +1,7 @@
 {% for classifier in package.getEClassifiers() %}
 {% if classifier.getName() == "EObject" %}
-{# Deliberately no files generated - see typescript-filters.ts's tsScalarType()
-   doc comment and eclass.njk's existing no-declared-supertype fallback,
-   which already resolve any reference to "EObject" to the real
-   @typemf/core EObject rather than a generated, shadowing one. #}
+{# No files: @typemf/core's EObject and EObjectImpl are hand-written. Ecore's own EObject is
+   described in the generated package (see metadataEClassesOf) and created by its factory. #}
 {% elif isEClass(classifier) %}
 {% set eClass = classifier %}
 {% include "eclass.njk" %}

@@ -70,6 +70,21 @@ describe('concreteSubtypesOf', () => {
     expect(concreteSubtypesOf(circle, [pkg])).toEqual([circle]);
   });
 
+  it("returns every instantiable class for Ecore's EObject (#87)", () => {
+    const { pkg } = buildFixture();
+    const names = concreteSubtypesOf(EcorePackageImpl.eINSTANCE.getEObject(), [pkg]).map((c) => c.getName());
+    expect(names).toEqual(['Circle', 'Square', 'Unrelated', 'Pentagon']);
+  });
+
+  it("returns only subtypes for a user's class named EObject (#87)", () => {
+    const { pkg, circle } = buildFixture();
+    const own = new EClassImpl();
+    own.setName('EObject');
+    pkg.getEClassifiers().add(own);
+    circle.getESuperTypes().add(own);
+    expect(concreteSubtypesOf(own, [pkg])).toEqual([circle, own]);
+  });
+
   it('returns an empty list when the given class has no concrete subtypes at all', () => {
     const { pkg } = buildFixture();
     const leaf = new EClassImpl();

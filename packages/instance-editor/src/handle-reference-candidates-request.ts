@@ -9,9 +9,8 @@ import { ObjectIdMap } from './object-id-map.js';
 
 /**
  * Every object in document.resource's own containment tree (its own top-level roots plus every
- * descendant, via eAllContents()) whose class is request.typeId or one of its subtypes -
- * isSuperTypeOf's own reflexive semantics, same as concreteSubtypesOf's own, separately confirmed
- * reasoning. Scoped to this one document's own resource, not the whole resourceSet (which could
+ * descendant, via eAllContents()) that is an instance of request.typeId or one of its subtypes
+ * (see findTypeCompatibleObjects). Scoped to this one document's own resource, not the whole resourceSet (which could
  * also hold unrelated, separately-loaded metamodel resources) - "pick an existing object to point
  * at" means an object genuinely in THIS document, not anywhere @typemf/core happens to have
  * loaded something. Same `{ objectIds }` narrowing as the other handlers, plus `resource` here

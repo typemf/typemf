@@ -30,12 +30,9 @@ import { assignFreshIds } from './id-assignment.js';
  *
  * EObject gets a real classifier shell here (needed so "#//EObject"
  * fragments - e.g. EAnnotation.contents: EObject[] - resolve during
- * parsing) but is deliberately excluded from what the GENERATOR treats as
- * a real classifier to produce files for: it's the one name the generator
- * special-cases exactly the way it already handles "no declared supertype"
- * (see eclass.njk) - any reference to a classifier named "EObject"
- * resolves to @typemf/core's own real EObject instead of generating a
- * redundant, shadowing one.
+ * parsing). Ecore's EObject is converted as any other class and gets its
+ * metadata in the generated package, but no files of its own (see
+ * main.njk): @typemf/core's EObject and EObjectImpl are hand-written.
  *
  * Does NOT model EString/EInt/EBoolean/etc as anything other than bare
  * EDataType shells - no instanceClassName is set here beyond a name;

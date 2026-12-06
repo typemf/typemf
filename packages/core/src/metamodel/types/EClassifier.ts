@@ -26,7 +26,8 @@ export interface EClassifier extends ENamedElement {
   getETypeParameters(): EList<ETypeParameter>;
   /**
    * Whether `object` is a value of this type: for a class, a model object of this class or a
-   * subclass; for a data type, a JavaScript value of the matching kind.
+   * subclass (for Ecore's `EObject`, any model object); for a data type, a JavaScript value of the
+   * matching kind.
    */
   isInstance(object: unknown): boolean;
   /** The classifier's ID within its package, assigned by generated code. */

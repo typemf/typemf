@@ -366,7 +366,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 
     // Pass 2.5: operations and their parameters, after every classifier and feature exists, since
     // their types can refer to any of them.
-{% for classifier in eClassesOf(package) %}
+{% for classifier in metadataEClassesOf(package) %}
 {% for op in classifier.getEOperations() %}
 {% set opIndex = loop.index0 %}
 {% set opFieldExpr = "this._" + classifier.getName() + "_op" + opIndex %}
@@ -411,7 +411,7 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% endfor %}
 
     // Pass 4: supertypes.
-{% for classifier in eClassesOf(package) %}
+{% for classifier in metadataEClassesOf(package) %}
 {% for parent in classifier.getESuperTypes() %}
 {{ bootstrapAdd("this._" + classifier.getName(), "getESuperTypes", "Ids.EClass.eSuperTypes", classifierExpr(parent)) }}
 {% endfor %}

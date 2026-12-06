@@ -29,5 +29,6 @@ export interface EcoreFactory extends EFactory {
   createEStringToStringMapEntry(): EStringToStringMapEntry;
   createEGenericType(): EGenericType;
   createETypeParameter(): ETypeParameter;
+  createEObject(): EObject;
   create(eClass: EClass): EObject;
 }

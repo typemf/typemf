@@ -1,4 +1,4 @@
-import { EClass, EPackage, isEClass } from '@typemf/core';
+import { EClass, EcorePackageImpl, EPackage, isEClass } from '@typemf/core';
 
 /**
  * Every concrete (non-abstract, non-interface), named EClass across the given packages.
@@ -24,8 +24,11 @@ export function instantiableClasses(packages: readonly EPackage[]): EClass[] {
  * for child creation, when a containment feature's own declared type is abstract or an interface
  * (or even when it isn't - isSuperTypeOf is reflexive, so a concrete superType is included too;
  * confirmed directly, not assumed) and the user needs to pick which real, instantiable kind of
- * object to actually create.
+ * object to actually create. For Ecore's EObject, which is no supertype in the metamodel, every
+ * concrete class, as EMF's ReflectiveItemProvider.getAllConcreteSubclasses.
  */
 export function concreteSubtypesOf(superType: EClass, packages: readonly EPackage[]): EClass[] {
-  return instantiableClasses(packages).filter((candidate) => superType.isSuperTypeOf(candidate));
+  const classes = instantiableClasses(packages);
+  if (superType === EcorePackageImpl.eINSTANCE.getEObject()) return classes;
+  return classes.filter((candidate) => superType.isSuperTypeOf(candidate));
 }

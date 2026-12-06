@@ -1,10 +1,15 @@
 {% set eFactoryClassifier = findEClassByName(package, "EFactory") %}
 {% set pkgClass = packageClassName(package) %}
+{#- Ecore's own EObject, when generating Ecore: EObjectImpl is abstract, so a dynamic object is its instance. #}
+{% set eObject = ecoreEObjectOf(package) if options['generate-ecore'] %}
 {% file factoryClassName(package) + ".ts" %}
 export interface {{ factoryClassName(package) }} extends {{ useImport("EFactory", "types", {foundational: true}) }} {
 {% for classifier in concreteEClassesOf(package) %}
   create{{ classifier.getName() }}(): {{ useImport(classifier.getName(), "types", {foundational: false}) }};
 {% endfor %}
+{% if eObject %}
+  createEObject(): {{ useImport("EObject", "types", {foundational: true}) }};
+{% endif %}
   create(eClass: {{ useImport("EClass", "types", {foundational: true}) }}): {{ useImport("EObject", "types", {foundational: true}) }};
 }
 {% endfile %}
@@ -39,6 +44,11 @@ export class {{ factoryClassName(package) }}Impl extends {{ useImport("EFactoryI
     return new {{ useImport(classifier.getName() + "Impl", "impl", {foundational: false}) }}();
   }
 {% endfor %}
+{% if eObject %}
+  createEObject(): {{ useImport("EObject", "types", {foundational: true}) }} {
+    return new {{ useImport("DynamicEObjectImpl", "impl", {foundational: true}) }}({{ useImport("get" + pkgClass + "Ref", "impl", {file: pkgClass + "Ref", foundational: false}) }}().getEObject());
+  }
+{% endif %}
 
   override create(eClass: {{ useImport("EClass", "types", {foundational: true}) }}): {{ useImport("EObject", "types", {foundational: true}) }} {
     switch (eClass.getClassifierID()) {
@@ -46,6 +56,10 @@ export class {{ factoryClassName(package) }}Impl extends {{ useImport("EFactoryI
       case {{ useImport("Ids", "root", {file: packageClassName(package), foundational: false}) }}.{{ classifier.getName() }}.self:
         return this.create{{ classifier.getName() }}();
 {% endfor %}
+{% if eObject %}
+      case {{ useImport("Ids", "root", {file: packageClassName(package), foundational: false}) }}.EObject.self:
+        return this.createEObject();
+{% endif %}
       default:
         {#- Not a locally-thrown error: delegates to whatever this factory's own
             superclass considers unrecognized-classifier behavior (see

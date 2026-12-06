@@ -5,6 +5,9 @@ The Ecore metamodel and runtime of TypeMF, the TypeScript port of the
 
 - The Ecore metamodel: `EPackage`, `EClass`, `EAttribute`, `EReference`, `EEnum`, `EDataType`,
   `EOperation`, `EAnnotation`, generics, and the `EcorePackage`/`EcoreFactory` singletons.
+  `EcorePackage.getEObject()` is Ecore's `EObject` class, as EMF's `EcorePackage.Literals.EOBJECT`:
+  its `isInstance` is `true` for every object, and a class has it as a supertype only if its model
+  says so.
 - `EObject` with reflective access (`eGet`, `eSet`, `eIsSet`, `eUnset`), containment
   (`eContainer`, `eContents`, `eAllContents`) and change notifications (`onDidChange`).
   `eAllContents()` returns a lazy `TreeIterator`, as EMF: iterate it with `for … of` or `next()`,

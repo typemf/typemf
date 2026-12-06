@@ -71,21 +71,9 @@ function buildShelfPackage() {
   const pinned = reference(reader, 'pinned', 4, true);
   pinned.setResolveProxies(false);
   const anything = reference(reader, 'anything', 5, false);
-  anything.setEType(ecoreEObjectClass());
+  anything.setEType(EcorePackageImpl.eINSTANCE.getEObject());
 
   return { book, journal, reader, bookTitle, favourite, read, shelf, borrowed, borrowers, pinned, anything };
-}
-
-/** Ecore's `EObject` class as a package read from `Ecore.ecore` has it (the generated one has none, #87). */
-function ecoreEObjectClass(): EClassImpl {
-  const ecore = new EPackageImpl();
-  ecore.setName('ecore');
-  ecore.setNsURI(EcorePackageImpl.eINSTANCE.getNsURI());
-  const eObject = new EClassImpl();
-  eObject.setName('EObject');
-  ecore.getEClassifiers().add(eObject);
-  eObject.setEPackage(ecore);
-  return eObject;
 }
 
 /**
@@ -258,6 +246,25 @@ describe('ResourceSet.resolveFeature()', () => {
     await set.resolveFeature(holder, anything);
 
     expect(titleOf(holder.eGet(anything) as EObject)).toBe('Nature');
+  });
+
+  it("treats the EObject of a copy of Ecore as any other class, as EMF's isInstance", async () => {
+    const { set, proxy, holder, anything } = openSet();
+    const copy = new EPackageImpl();
+    copy.setName('ecore');
+    copy.setNsURI(EcorePackageImpl.eINSTANCE.getNsURI());
+    const copiedEObject = new EClassImpl();
+    copiedEObject.setName('EObject');
+    copy.getEClassifiers().add(copiedEObject);
+    copiedEObject.setEPackage(copy);
+    anything.setEType(copiedEObject);
+    const nature = proxy('b#Nature');
+    holder.eSet(anything, nature);
+
+    await expect(set.resolveFeature(holder, anything)).rejects.toThrow(
+      "The proxy 'mem:/b#Nature' in 'anything' stands for a Journal, not a EObject."
+    );
+    expect(holder.eGet(anything) === nature).toBe(true);
   });
 
   it('lets cached computed values see the replacement', async () => {
