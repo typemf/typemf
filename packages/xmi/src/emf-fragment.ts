@@ -58,10 +58,8 @@ export function allAttributesOf(eClass: EClass): EAttribute[] {
  * ID attribute is preferred whenever the target EClass has one.
  */
 export function computeEmfFragment(target: EObject, roots: EObject[]): string {
-  const idAttribute = allAttributesOf(target.eClass()).find((attr) => attr.isID());
-  if (idAttribute && target.eIsSet(idAttribute)) {
-    return String(target.eGet(idAttribute));
-  }
+  const id = idOf(target);
+  if (id !== undefined) return id;
 
   const segments: string[] = [];
   let current = target;
@@ -203,6 +201,14 @@ function nameOf(obj: EObject): unknown {
   return nameFeature ? obj.eGet(nameFeature) : undefined;
 }
 
+/** The ID of `obj`: the value of its ID attribute, if that is set. One set to no value gives no ID, as in EMF. */
+function idOf(obj: EObject): string | undefined {
+  const idAttribute = allAttributesOf(obj.eClass()).find((attr) => attr.isID());
+  if (!idAttribute || !obj.eIsSet(idAttribute)) return undefined;
+  const id = obj.eGet(idAttribute);
+  return id === undefined || id === null ? undefined : String(id);
+}
+
 function findByIdValue(idValue: string, roots: EObject[]): EObject | undefined {
   for (const root of roots) {
     const found = findByIdValueIn(root, idValue);
@@ -212,10 +218,7 @@ function findByIdValue(idValue: string, roots: EObject[]): EObject | undefined {
 }
 
 function findByIdValueIn(obj: EObject, idValue: string): EObject | undefined {
-  const idAttribute = allAttributesOf(obj.eClass()).find((attr) => attr.isID());
-  if (idAttribute && obj.eIsSet(idAttribute) && String(obj.eGet(idAttribute)) === idValue) {
-    return obj;
-  }
+  if (idOf(obj) === idValue) return obj;
   for (const child of obj.eContents()) {
     const found = findByIdValueIn(child, idValue);
     if (found) return found;

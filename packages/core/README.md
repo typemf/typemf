@@ -174,14 +174,11 @@ Where TypeMF differs from EMF:
 - `unsettable` many-valued features have no set state of their own: a list counts as set while it
   holds an element, so `clear()` unsets it and saving drops it. EMF keeps such a list set until
   `eUnset()`, also when empty, and saves the empty list (an attribute `tags` as `tags=""`).
-- `unsettable` single-valued features of generated classes have no set state either: for a
-  primitive-typed feature, `eIsSet` compares the value with the default, so `eSet` of the default
-  leaves the feature unset (EMF: set). Dynamic objects keep an `unsettable` feature set once set,
-  also to its default, as EMF, but `eSet(feature, undefined)` unsets it, where EMF keeps it set
-  without a value and saves it as `xsi:nil="true"`; TypeMF neither writes nor reads `xsi:nil`.
-- Generated classes return the default value only for primitive types: an unset `EString`, enum
-  or other attribute reads as `undefined`, also with a `defaultValueLiteral`, where dynamic
-  objects and EMF return the default.
+- `unsettable` single-valued features: for a primitive-typed feature of a generated class, `eIsSet`
+  compares the value with the default, so `eSet` of the default leaves the feature unset (EMF: set).
+  Any other one, and every one of a dynamic object, stays set once set, also to its default, as in
+  EMF, but `eSet(feature, undefined)` unsets it. EMF keeps it set: an enum to its default, any other
+  one without a value, which it saves as `xsi:nil="true"`; TypeMF neither writes nor reads `xsi:nil`.
 - A feature inserted into a class before others, after dynamic objects of the class exist,
   shifts the values those objects hold, as in EMF; a feature appended to the class works.
 - `EList` has no `addAll(index, items)` and no `retainAll`. `removeAll` with an object that a

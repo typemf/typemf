@@ -32,6 +32,22 @@ describe('computeFragment / resolveFragment', () => {
     expect(resolveFragment('/0/books/0', roots)).toBe(untitled);
   });
 
+  it('gives an object whose ID attribute is set to no value no ID', () => {
+    const { libraryClass, bookClass, booksRef, titleAttr } = buildSampleMetamodel();
+    // With a default, an attribute set to undefined is set, but has no value.
+    titleAttr.setEType(EcorePackageImpl.eINSTANCE.getEString());
+    titleAttr.setDefaultValueLiteral('Untitled');
+    const library = createInstanceOf(libraryClass);
+    const book = createInstanceOf(bookClass);
+    (library.eGet(booksRef) as { add(v: EObject): void }).add(book);
+    book.eSet(titleAttr, undefined);
+    expect(book.eIsSet(titleAttr)).toBe(true);
+
+    expect(computeFragment(book, [library])).toBe('/0/books/0');
+    expect(book.fullId()).not.toBe('Book_undefined');
+    expect(resolveFragment('Book_undefined', [library])).toBeUndefined();
+  });
+
   it('resolves a positional path through a single-valued containment feature', () => {
     const { libraryClass, bookClass, titleAttr } = buildSampleMetamodel();
     const coverRef = new EReferenceImpl();

@@ -19,6 +19,7 @@ import {
   isEcoreClassifier,
   isEcorePackage,
   isEDataType,
+  isEnumWithValue,
   isPrimitiveValueType,
   isReadOnlyFeature,
   isRequiredByAnnotation,
@@ -175,7 +176,7 @@ function resultOf(member: Member): ETypedElement | undefined {
   return member.kind === 'getter' ? member.feature : undefined;
 }
 
-/** Whether `member` may return `undefined`; see tsOperationReturnType and tsOptionalScalarType. */
+/** Whether `member` may return `undefined`; see tsOperationReturnType and tsGetterType. */
 function mayBeUndefined(member: Member): boolean {
   const result = resultOf(member);
   if (result === undefined || result.isMany()) return false;
@@ -183,6 +184,7 @@ function mayBeUndefined(member: Member): boolean {
   if (key === 'unknown') return false;
   if (/\|\s*undefined$/.test(key)) return true;
   if (isPrimitiveValueType(result.getEType())) return false;
+  if (member.feature) return !isEnumWithValue(member.feature);
   return member.operation === undefined || !(member.operation.isRequired() || isRequiredByAnnotation(member.operation));
 }
 

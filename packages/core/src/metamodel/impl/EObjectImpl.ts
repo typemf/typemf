@@ -196,9 +196,10 @@ export abstract class EObjectImpl implements EObject {
 
   /**
    * Stores the value of a single-valued feature without containment, opposite or notification side
-   * effects; `undefined` means unset. Implemented by generated code, where `feature` may also be a
-   * number: the feature's ID in this object's class (`eClass().getFeatureID(feature)`). In a class
-   * with several supertypes that can differ from the feature's ID in the class declaring it, which
+   * effects; `undefined` means unset, but leaves a generated class's attribute with a default set
+   * without a value, as `eSet`. Implemented by generated code, where `feature` may also be a number:
+   * the feature's ID in this object's class (`eClass().getFeatureID(feature)`). In a class with
+   * several supertypes that can differ from the feature's ID in the class declaring it, which
    * `feature.getFeatureID()` and the generated `Ids` give.
    */
   abstract eBasicSetValue(feature: EStructuralFeature, value: unknown): void;
@@ -445,9 +446,9 @@ export abstract class EObjectImpl implements EObject {
     const idAttribute = this.eClass()
       .getEAllAttributes()
       .find((attr) => attr.isID());
-    if (idAttribute && this.eIsSet(idAttribute)) {
-      return `${className}_${String(this.eGet(idAttribute))}`;
-    }
+    const id = idAttribute && this.eIsSet(idAttribute) ? this.eGet(idAttribute) : undefined;
+    // An ID attribute set to no value gives no ID, as in EMF.
+    if (id !== undefined && id !== null) return `${className}_${String(id)}`;
     return `${className}_${(fallbackIdCounter++).toString(36)}`;
   }
 }

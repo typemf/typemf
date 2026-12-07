@@ -281,6 +281,9 @@ importers:
         specifier: ^3.9.8
         version: 3.9.8
     devDependencies:
+      '@typemf/json':
+        specifier: workspace:*
+        version: link:../json
       '@types/nunjucks':
         specifier: ^3.2.6
         version: 3.2.6

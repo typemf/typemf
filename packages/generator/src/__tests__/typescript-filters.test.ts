@@ -289,6 +289,9 @@ describe('primitiveDefaultValue', () => {
     expect(primitiveDefaultValue(attribute(ecore.getEBoolean(), 'TRUE'))).toBe('true');
     expect(primitiveDefaultValue(attribute(ecore.getEDouble(), '2.50'))).toBe('2.5');
     expect(primitiveDefaultValue(attribute(ecore.getELong(), '9007199254740993'))).toBe('9007199254740993n');
+    expect(primitiveDefaultValue(attribute(ecore.getEDouble(), 'NaN'))).toBe('NaN');
+    expect(primitiveDefaultValue(attribute(ecore.getEDouble(), '-INF'))).toBe('-Infinity');
+    expect(primitiveDefaultValue(attribute(ecore.getEDouble(), '-0'))).toBe('-0');
   });
 
   it('throws for a defaultValueLiteral that is not a valid value', () => {
@@ -296,5 +299,7 @@ describe('primitiveDefaultValue', () => {
       /Invalid defaultValueLiteral/
     );
     expect(() => primitiveDefaultValue(attribute(ecore.getELong(), '1.5'))).toThrow(/Invalid defaultValueLiteral/);
+    expect(() => primitiveDefaultValue(attribute(ecore.getEInt(), '1.5'))).toThrow(/Invalid defaultValueLiteral/);
+    expect(() => primitiveDefaultValue(attribute(ecore.getEByte(), '200'))).toThrow(/Invalid defaultValueLiteral/);
   });
 });

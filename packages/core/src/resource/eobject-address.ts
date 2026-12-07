@@ -14,9 +14,9 @@ export function computeFragment(target: EObject, roots: EObject[]): string {
     .eClass()
     .getEAllAttributes()
     .find((attr) => attr.isID());
-  if (idAttribute && target.eIsSet(idAttribute)) {
-    return target.fullId();
-  }
+  // An ID attribute set to no value gives no ID, as in EMF.
+  const id = idAttribute && target.eIsSet(idAttribute) ? target.eGet(idAttribute) : undefined;
+  if (id !== undefined && id !== null) return target.fullId();
   return computePositionalPath(target, roots);
 }
 
