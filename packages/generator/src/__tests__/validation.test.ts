@@ -322,6 +322,14 @@ describe('redefined operations that stop the generation (#30)', () => {
     ]);
   });
 
+  it("an operation that may return undefined, unlike an enum's getter", async () => {
+    const status = '<eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft"/></eClassifiers>';
+    const attribute = '<eStructuralFeatures xsi:type="ecore:EAttribute" name="status" eType="#//Status"/>';
+    expect(await problems(status, eClass('A', attribute), eClass('B extends A', op('getStatus', 'Status')))).toEqual([
+      `${collision('B.getStatus', 'B.getStatus operation', 'A.status getter')}: the B.getStatus operation may return undefined, but the A.status getter always returns a value`,
+    ]);
+  });
+
   it('a getter that may return undefined, unlike the operation', async () => {
     expect(
       await problems(
@@ -523,5 +531,64 @@ describe('names the generated code cannot have (#32)', () => {
           '<eClassifiers xsi:type="ecore:EDataType" name="string" instanceClassName="java.lang.String"/>'
       )
     ).toEqual([]);
+  });
+});
+
+describe('default values that are not values of their type (#33)', () => {
+  const problems = async (type: string, defaultValue: string, flags = '') =>
+    typescriptTemplateSet.validate!(
+      await loadEcoreText(`<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="lib" nsURI="http://example.org/lib" nsPrefix="lib">
+  <eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft" literal="draft!"/></eClassifiers>
+  <eClassifiers xsi:type="ecore:EDataType" name="Ratio" instanceClassName="java.lang.Double"/>
+  <eClassifiers xsi:type="ecore:EDataType" name="Link" instanceClassName="java.net.URI"/>
+  <eClassifiers xsi:type="ecore:EDataType" name="Holiday" instanceClassName="java.util.Date"/>
+  <eClassifiers xsi:type="ecore:EDataType" name="Weight" instanceClassName="java.lang.Double">
+    <eAnnotations source="https://typemf.dev/generator"><details key="type" value="string"/></eAnnotations>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Book">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="x" eType="${
+      type.startsWith('#') ? type : `ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//${type}`
+    }" defaultValueLiteral="${defaultValue}" ${flags}/>
+  </eClassifiers>
+</ecore:EPackage>`),
+      {}
+    );
+
+  it.each([
+    ['EInt', '1.5'],
+    ['EInt', '0x10'],
+    ['EInt', ''],
+    ['EByte', '200'],
+    ['ELong', '9223372036854775808'],
+    ['EBoolean', 'yes'],
+    ['EDoubleObject', 'abc'],
+    ['ECharacterObject', ''],
+    ['EDate', 'nope'],
+    ['EByteArray', 'xyz'],
+    ['#//Ratio', 'abc'],
+  ])('stops for %s with the default "%s"', async (type, defaultValue) => {
+    expect(await problems(type, defaultValue)).toEqual([
+      `Book.x: the default value '${defaultValue}' is not a value of ${type.replace('#//', '')}`,
+    ]);
+  });
+
+  it.each([
+    ['EInt', ' 1 '],
+    ['EDouble', 'NaN'],
+    ['EDouble', 'INF'],
+    ['EString', ''],
+    ['#//Status', 'Nope'],
+    ['#//Link', '::not a URI'],
+    // Converted by the user's factory
+    ['#//Holiday', '24.12.2026'],
+    ['#//Weight', '2kg'],
+  ])('accepts %s with the default "%s"', async (type, defaultValue) => {
+    expect(await problems(type, defaultValue)).toEqual([]);
+  });
+
+  it('does not check a many-valued attribute, which has no default', async () => {
+    expect(await problems('EInt', 'abc', 'upperBound="-1"')).toEqual([]);
   });
 });

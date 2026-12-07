@@ -29,7 +29,7 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {% if feature.isMany() %}
   get{{ ucfirst(feature.getName()) }}(): {{ useImport("EList", "types", {foundational: true}) }}<{{ tsScalarType(feature) }}>;
 {% else %}
-  {{ beanGetterName(feature) }}(): {{ tsOptionalScalarType(feature) }};
+  {{ beanGetterName(feature) }}(): {{ tsGetterType(feature) }};
 {% if not isReadOnlyFeature(feature) and not needsImplOnlySetter(feature) %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void;
 {% endif %}
@@ -45,7 +45,7 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {% elif member.kind == "setter" %}
   {{ member.name }}(value: {{ tsOptionalScalarType(member.feature) }}): void;
 {% else %}
-  {{ member.name }}(): {{ tsFeatureType(member.feature) if member.feature.isMany() else tsOptionalScalarType(member.feature) }};
+  {{ member.name }}(): {{ tsFeatureType(member.feature) if member.feature.isMany() else tsGetterType(member.feature) }};
 {% endif %}
 {% endfor %}
 }
@@ -75,6 +75,24 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {{ docComment(eClass) }}
 export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl") if superClass else "EObjectImpl" }} implements {{ eClass.getName() }} {
 {% for feature in features %}
+{# A default that is no literal, EMF's constant of the class: read once, when the first object is
+   created, and compared as dynamic objects compare it (see DynamicEObjectImpl). -#}
+{% set default = attributeDefault(feature, eClass) %}
+{% if default and default.fromMetadata %}
+  private static {{ feature.getName() }}DefaultValue: {{ tsOptionalScalarType(feature) }};
+
+  private static get {{ feature.getName() }}Default(): {{ tsOptionalScalarType(feature) }} {
+    return ({{ eClass.getName() }}Impl.{{ feature.getName() }}DefaultValue ??= get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}().getDefaultValue() as {{ tsOptionalScalarType(feature) }});
+  }
+
+{% if not feature.isUnsettable() %}
+  private static {{ feature.getName() }}DefaultEquals(value: unknown): boolean {
+    const defaultValue: unknown = {{ eClass.getName() }}Impl.{{ feature.getName() }}Default;
+    return value instanceof Date && defaultValue instanceof Date ? value.getTime() === defaultValue.getTime() : Object.is(value, defaultValue);
+  }
+
+{% endif %}
+{% endif %}
 {% if feature.isMany() %}
   {#- Lazy: the eager form ("private readonly _{name} = new BasicEList(this,
       {Pkg}Impl.eINSTANCE.get{Class}_{Feature}())") looks up its own feature
@@ -122,7 +140,11 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       own logic. A trivialDerivedFormula feature still gets one too
       (pre-existing, unchanged shape); the field is unused by its getter but kept for
       minimal change to that older mechanism. #}
+{% if default and default.kind == "field" %}
+  private _{{ feature.getName() }}: {{ tsGetterType(feature) }} = {{ default.value }};
+{% else %}
   private _{{ feature.getName() }}: {{ tsOptionalScalarType(feature) }}{% if isPrimitiveValueType(feature.getEType()) %} = {{ primitiveDefaultValue(feature) }}{% endif %};
+{% endif %}
 {% else %}
   {#- Same generation-keyed caching as the many-valued case above, for a single-valued custom getter.
       Always "| undefined", regardless of whether the feature's OWN type already is - a required
@@ -197,6 +219,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% for feature in features %}
 {% set getter = featureGetter(feature) %}
 {% set setter = featureSetter(feature) %}
+{% set default = attributeDefault(feature, eClass) %}
 {% if feature.isMany() %}
 {% if getter %}
 {% set _featureImports = registerBodyImports(feature) %}
@@ -248,8 +271,8 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     return {{ formula }};
   }
 {% else %}
-  {{ beanGetterName(feature) }}(): {{ tsOptionalScalarType(feature) }} {
-    return this._{{ feature.getName() }};
+  {{ beanGetterName(feature) }}(): {{ tsGetterType(feature) }} {
+    return this._{{ feature.getName() }}{% if default and default.kind == "getter" %} ?? {{ default.value }}{% endif %};
   }
 {% endif %}
 {% if not isReadOnlyFeature(feature) %}
@@ -261,7 +284,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       work exactly. #}
 {% if hasImplOnlySetter(feature) %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
-    this._{{ feature.getName() }} = value;
+    this._{{ feature.getName() }} = value{% if default and default.kind == "field" and default.required %} ?? {{ default.value }}{% endif %};
   }
 {% endif %}
 {% elif setter %}
@@ -356,7 +379,8 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   eGet(feature: EStructuralFeature): unknown {
     switch (this.eDerivedStructuralFeatureID(feature)) {
 {% for feature in features %}
-{% if featureGetter(feature) or trivialDerivedFormula(feature) %}
+{% set default = attributeDefault(feature, eClass) %}
+{% if featureGetter(feature) or trivialDerivedFormula(feature) or (default and default.kind == "getter") %}
       {#- Delegates to the real getter (custom body, or the pre-existing hard-coded formula)
           rather than reading the stored field directly - the field is either absent (a
           custom getter, computed, no backing store) or simply not what the getter itself
@@ -388,6 +412,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   eSet(feature: EStructuralFeature, value: unknown): void {
     switch (this.eDerivedStructuralFeatureID(feature)) {
 {% for feature in features %}
+{% set default = attributeDefault(feature, eClass) %}
 {% if feature.isMany() %}
 {# As EMF: clear(), then addAll(). `value` is read after the clear, so eSet(f, eGet(f)) leaves
    the list empty. This comment and the new ones below strip the newline after them and are
@@ -406,7 +431,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     findFeatureAnnotationProblems) since many-valued features never have a setter anyway. #}
 {% elif featureSetter(feature) %}
       case {{ classFeatureID(eClass, feature) }}: {
-        this.set{{ ucfirst(feature.getName()) }}(value as {{ tsOptionalScalarType(feature) }});
+        this.set{{ ucfirst(feature.getName()) }}({{ "(value ?? undefined)" if default else "value" }} as {{ tsOptionalScalarType(feature) }});
         return;
       }
 {% elif not isReadOnlyFeature(feature) and not needsImplOnlySetter(feature) and isEReference(feature) %}
@@ -432,11 +457,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
         const oldValue = this.eGet(feature);
         const wasSet = this.eIsSet(feature);
         this.eBasicSetValue(feature, value);
-        if (oldValue !== value) {
+{# `undefined` may stand for the default (see eBasicSetValue): notify what is stored. -#}
+{% set newValue = "newValue" if default else "value" %}
+{% if default %}
+        const newValue = this.eGet(feature);
+{% endif %}
+        if (oldValue !== {{ newValue }}) {
           this.eDidRemove(feature, oldValue);
-          this.eDidAdd(feature, value);
+          this.eDidAdd(feature, {{ newValue }});
         }
-        this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });
+        this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue{{ ": value" if not default }}, position: undefined, wasSet });
         return;
       }
 {% endif %}
@@ -483,7 +513,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     switch (featureId) {
 {% for feature in singleValuedFeatures(features) %}
 {% if not featureGetter(feature) %}
+{# With a default, `null` is `undefined`, as in dynamic objects; an enum then holds its default, as
+   in EMF. -#}
+{% set default = attributeDefault(feature, eClass) %}
+{% if default and default.kind == "field" and default.required %}
+      case {{ classFeatureID(eClass, feature) }}: this._{{ feature.getName() }} = ({{ valueParam }} ?? {{ default.value }}) as {{ tsGetterType(feature) }}; return;
+{% elif default %}
+      case {{ classFeatureID(eClass, feature) }}: this._{{ feature.getName() }} = ({{ valueParam }} ?? undefined) as {{ tsOptionalScalarType(feature) }}; return;
+{% else %}
       case {{ classFeatureID(eClass, feature) }}: this._{{ feature.getName() }} = {{ valueParam }} as {{ tsOptionalScalarType(feature) }}; return;
+{% endif %}
 {% endif %}
 {% endfor %}
       default:
@@ -521,6 +560,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   eIsSet(feature: EStructuralFeature): boolean {
     switch (this.eDerivedStructuralFeatureID(feature)) {
 {% for feature in features %}
+{% set default = attributeDefault(feature, eClass) %}
 {% if feature.isMany() %}
 {% if featureGetter(feature) %}
       {#- No cache field to check (see the field-declaration block above) - call the getter
@@ -529,6 +569,8 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% else %}
       case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }}Cache !== undefined && this._{{ feature.getName() }}Cache.size() !== 0;
 {% endif %}
+{% elif default %}
+      case {{ classFeatureID(eClass, feature) }}: return {{ default.isSet }};
 {% elif customBodyNeedsOwnField(feature) %}
       {#- A real backing field exists (see the field-declaration block above), but the getter may
           augment it (literal's fallback-to-name) - "is set" means "explicitly given a value",
@@ -540,20 +582,20 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
           all) has no field here to check, and belongs in the call-the-getter branch below
           instead; conflating the two broke exactly that case, found by running it. #}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return {{ primitiveIsNotDefault(feature, "this._" + feature.getName()) }};
 {% else %}
       case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== undefined;
 {% endif %}
 {% elif featureGetter(feature) %}
       {#- No field to check - call the getter and apply the same default-value test below. #}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ classFeatureID(eClass, feature) }}: return this.{{ beanGetterName(feature) }}() !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return {{ primitiveIsNotDefault(feature, "this." + beanGetterName(feature) + "()") }};
 {% else %}
       case {{ classFeatureID(eClass, feature) }}: return this.{{ beanGetterName(feature) }}() !== undefined;
 {% endif %}
 {% else %}
 {% if isPrimitiveValueType(feature.getEType()) %}
-      case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== {{ primitiveDefaultValue(feature) }};
+      case {{ classFeatureID(eClass, feature) }}: return {{ primitiveIsNotDefault(feature, "this._" + feature.getName()) }};
 {% else %}
       case {{ classFeatureID(eClass, feature) }}: return this._{{ feature.getName() }} !== undefined;
 {% endif %}
@@ -614,15 +656,18 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
         return;
 {% else %}
         const wasSet = this.eIsSet(feature);
-        const oldValue = this._{{ feature.getName() }};
+{% set default = attributeDefault(feature, eClass) %}
+        const oldValue = this._{{ feature.getName() }}{% if default and default.kind == "getter" %} ?? {{ default.value }}{% endif %};
 {% if isPrimitiveValueType(feature.getEType()) %}
         this._{{ feature.getName() }} = {{ primitiveDefaultValue(feature) }};
+{% elif default and default.kind == "field" %}
+        this._{{ feature.getName() }} = {{ default.value }};
 {% else %}
         this._{{ feature.getName() }} = undefined;
 {% endif %}
         this.eDidRemove(feature, oldValue);
         if (this.eNotificationRequired()) {
-          this.eAddNotification({ eventType: '{{ "UNSET" if feature.isUnsettable() else "SET" }}', notifier: this, feature, oldValue, newValue: feature.getDefaultValue(), position: undefined, wasSet });
+          this.eAddNotification({ eventType: '{{ "UNSET" if feature.isUnsettable() else "SET" }}', notifier: this, feature, oldValue, newValue: {{ default.value if default else "feature.getDefaultValue()" }}, position: undefined, wasSet });
         }
         return;
 {% endif %}

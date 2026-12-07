@@ -601,6 +601,23 @@ export function isPrimitiveValueType(classifier: EClassifier | undefined): boole
 }
 
 /**
+ * The value the text `literal` stands for, converted as core converts values of `ecoreDataType`.
+ *
+ * @throws Error if `literal` is not a value of the type.
+ */
+function defaultOfLiteral(ecoreDataType: EDataType, literal: string): unknown {
+  return EcorePackageImpl.eINSTANCE.getEFactoryInstance()!.createFromString(ecoreDataType, literal);
+}
+
+/** A string, number, bigint or boolean as TypeScript source. */
+function literalSource(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'bigint') return `${value}n`;
+  // String(-0) is "0".
+  return Object.is(value, -0) ? '-0' : String(value);
+}
+
+/**
  * The initial value of a stored field of a primitive data type, as TypeScript source: the
  * feature's `defaultValueLiteral` if it has one, else `false` for a boolean, `0n` for a long,
  * `'\u0000'` for a char and `0` for the other numeric types. The type is that of Ecore's data
@@ -609,33 +626,168 @@ export function isPrimitiveValueType(classifier: EClassifier | undefined): boole
  * @throws Error if the `defaultValueLiteral` is not a valid value of the type.
  */
 export function primitiveDefaultValue(feature: ETypedElement): string {
-  const raw =
+  const literal =
     'getDefaultValueLiteral' in feature ? (feature as EStructuralFeature).getDefaultValueLiteral() : undefined;
-  const declared = raw?.trim();
-  const literal = declared === '' ? undefined : declared;
-  const typeName = ecoreDataTypeName(feature.getEType());
-  const invalid = () => new Error(`Invalid defaultValueLiteral '${raw}' for feature '${feature.getName()}'.`);
-  if (typeName === 'EBoolean') {
-    if (literal === undefined) return 'false';
-    if (!/^(true|false)$/i.test(literal)) throw invalid();
-    return literal.toLowerCase();
+  const type = getEcoreDataType(feature.getEType()!)!;
+  if (literal !== undefined) {
+    try {
+      return literalSource(defaultOfLiteral(type, literal));
+    } catch {
+      throw new Error(`Invalid defaultValueLiteral '${literal}' for feature '${feature.getName()}'.`);
+    }
   }
-  if (typeName === 'ELong') {
-    if (literal === undefined) return '0n';
-    if (!/^[+-]?\d+$/.test(literal)) throw invalid();
-    return `${BigInt(literal)}n`;
+  switch (type.getName()) {
+    case 'EBoolean':
+      return 'false';
+    case 'ELong':
+      return '0n';
+    case 'EChar':
+      return "'\\u0000'";
+    default:
+      return '0';
   }
-  if (typeName === 'EChar') {
-    // Untrimmed and converted as core reads a character: a code or the first character.
-    if (raw === undefined || raw === '') return "'\\u0000'";
-    const ecore = EcorePackageImpl.eINSTANCE;
-    const character = ecore.getEFactoryInstance()!.createFromString(ecore.getEChar(), raw) as string;
-    return `'\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}'`;
+}
+
+/** The test whether `value`, an expression for the value of a feature of a primitive data type, is not its default. */
+export function primitiveIsNotDefault(feature: ETypedElement, value: string): string {
+  return isNotLiteral(value, primitiveDefaultValue(feature), false);
+}
+
+/** The test whether the expression `value` is not `literal` (see literalSource); `signedZero`: -0 is not 0. */
+function isNotLiteral(value: string, literal: string, signedZero: boolean): string {
+  if (literal === 'NaN') return `!Number.isNaN(${value})`;
+  if (signedZero && (literal === '0' || literal === '-0')) return `!Object.is(${value}, ${literal})`;
+  return `${value} !== ${literal}`;
+}
+
+/** Ecore's data types, other than the primitive ones, whose values are strings, numbers, bigints or booleans. */
+const LITERAL_DATATYPE_NAMES = new Set([
+  'EBigDecimal',
+  'EBigInteger',
+  'EBooleanObject',
+  'EByteObject',
+  'ECharacterObject',
+  'EDoubleObject',
+  'EFloatObject',
+  'EIntegerObject',
+  'ELongObject',
+  'EShortObject',
+  'EString',
+]);
+
+/** How a generated class keeps the default of a single-valued attribute (see attributeDefault). */
+export interface AttributeDefault {
+  /** The default as TypeScript source. */
+  value: string;
+  /**
+   * Where the default is: `field`, the field starts with it; `getter`, the field is `undefined`
+   * while the attribute is unset, and the getter returns the default for it; `computed`, there is
+   * no field, and a `get` body computes the value.
+   */
+  kind: 'field' | 'getter' | 'computed';
+  /** Whether the attribute is never `undefined`. */
+  required: boolean;
+  /** The test whether the attribute is set, as TypeScript source. */
+  isSet: string;
+  /** Whether the default is read from the metadata, by static members of the class. */
+  fromMetadata: boolean;
+}
+
+/** The enum literal an attribute of the type `eEnum` starts with, as in EMF: the one of its `defaultValueLiteral`, else the first one. */
+function defaultEnumLiteral(feature: EStructuralFeature, eEnum: EEnum): string | undefined {
+  const literals = eEnum.getELiterals().toArray();
+  const declared = literals.find((literal) => literal.getLiteral() === feature.getDefaultValueLiteral());
+  return (declared ?? literals[0])?.getName();
+}
+
+/** Ecore's data type that converts the default of an attribute of `type` to a literal, if its default is one. */
+function literalDataType(type: EDataType): EDataType | undefined {
+  const ecoreDataType = getEcoreDataType(type);
+  if (ecoreDataType === undefined || !LITERAL_DATATYPE_NAMES.has(ecoreDataType.getName()!)) return undefined;
+  // A `type` of the user's own may need other values than Ecore's data type.
+  return type !== ecoreDataType && typeDetail(type) !== undefined ? undefined : ecoreDataType;
+}
+
+/**
+ * The default of a single-valued attribute in the generated `Impl` of `eClass`, or `undefined` for
+ * one without a default, for a primitive one (see primitiveDefaultValue) and for one whose `get`
+ * body decides what it reads as. As in EMF, an enum has a default unless it has no literals, any
+ * other type only with a `defaultValueLiteral`. It is written as a literal where the value has one,
+ * and read from the metadata otherwise (`Date`, `Uint8Array`, data types of the user's).
+ */
+export function attributeDefault(feature: EStructuralFeature, eClass: EClass): AttributeDefault | undefined {
+  const type = feature.getEType();
+  if (type === undefined || feature.isMany() || isEReference(feature) || isPrimitiveValueType(type)) return undefined;
+  if (trivialDerivedFormula(feature) !== undefined) return undefined;
+
+  const unsettable = feature.isUnsettable();
+  const computed = featureGetter(feature) !== undefined;
+  if (computed && (unsettable || customBodyNeedsOwnField(feature))) return undefined;
+  const kind = computed
+    ? 'computed'
+    : unsettable || featureSetter(feature) !== undefined || featureUnsetter(feature) !== undefined
+      ? 'getter'
+      : 'field';
+
+  const field = `this._${feature.getName()}`;
+  const current = computed ? `this.${beanGetterName(feature)}()` : field;
+  const result = (value: string, isNotDefault: string, fromMetadata = false): AttributeDefault => ({
+    value,
+    kind,
+    required: isEEnum(type),
+    isSet: unsettable
+      ? `${field} !== undefined`
+      : kind === 'getter'
+        ? `${field} !== undefined && ${isNotDefault}`
+        : isNotDefault,
+    fromMetadata,
+  });
+
+  if (isEEnum(type)) {
+    const literal = defaultEnumLiteral(feature, type);
+    if (literal === undefined) return undefined;
+    const value = `${tsScalarType(feature)}.${literal}`;
+    return result(value, `${current} !== ${value}`);
   }
-  if (literal === undefined) return '0';
-  const value = Number(literal);
-  if (Number.isNaN(value)) throw invalid();
-  return String(value);
+
+  const literal = feature.getDefaultValueLiteral();
+  if (literal === undefined || !isEDataType(type)) return undefined;
+  const ecoreDataType = literalDataType(type);
+  if (ecoreDataType !== undefined) {
+    const value = literalSource(defaultOfLiteral(ecoreDataType, literal));
+    const floatingPoint = /^E(Double|Float)Object$/.test(ecoreDataType.getName()!);
+    return result(value, isNotLiteral(current, value, floatingPoint));
+  }
+  const statics = `${eClass.getName()}Impl.${feature.getName()}Default`;
+  return result(statics, `!${statics}Equals(${current})`, true);
+}
+
+/**
+ * The attributes whose default value is not a value of their type, by core's conversion. Not checked
+ * are a data type of the user's whose default the user's factory converts (see attributeDefault), and
+ * an enum, which then starts with its first literal, as in EMF.
+ */
+export function findInvalidDefaults(pkg: EPackage): string[] {
+  const problems: string[] = [];
+  for (const eClass of eClassesOf(pkg)) {
+    for (const feature of eClass.getEStructuralFeatures()) {
+      const literal = feature.getDefaultValueLiteral();
+      const type = feature.getEType();
+      if (literal === undefined || type === undefined || feature.isMany() || isEReference(feature)) continue;
+      if (!isEDataType(type)) continue;
+      const checked = isPrimitiveValueType(type) || isEcoreClassifier(type) || literalDataType(type) !== undefined;
+      const ecoreDataType = checked ? getEcoreDataType(type) : undefined;
+      if (ecoreDataType === undefined) continue;
+      try {
+        defaultOfLiteral(ecoreDataType, literal);
+      } catch {
+        problems.push(
+          `${eClass.getName()}.${feature.getName()}: the default value '${literal}' is not a value of ${type.getName()}`
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 /**
@@ -655,6 +807,23 @@ export function tsOptionalScalarType(type: EClassifier | ETypedElement | undefin
   // (`number | undefined` of EIntegerObject) already has it.
   if (scalar === 'unknown' || /\|\s*undefined$/.test(scalar)) return scalar;
   return `${scalar} | undefined`;
+}
+
+/** Whether a single-valued feature is an enum attribute that always has a value: unless its enum has no literals or a `get` body computes it. */
+export function isEnumWithValue(feature: EStructuralFeature): boolean {
+  const type = feature.getEType();
+  return (
+    type !== undefined &&
+    isEEnum(type) &&
+    !type.getELiterals().isEmpty() &&
+    featureGetter(feature) === undefined &&
+    trivialDerivedFormula(feature) === undefined
+  );
+}
+
+/** The type of a single-valued feature's getter: tsOptionalScalarType, without `undefined` for an enum that always has a value. */
+export function tsGetterType(feature: EStructuralFeature): string {
+  return isEnumWithValue(feature) ? tsScalarType(feature) : tsOptionalScalarType(feature);
 }
 
 /**

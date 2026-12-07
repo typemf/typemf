@@ -1,4 +1,12 @@
-import { createInstanceOf, EClassImpl, EcoreFactoryImpl, EObject, EPackageImpl, EReferenceImpl } from '@typemf/core';
+import {
+  createInstanceOf,
+  EClassImpl,
+  EcoreFactoryImpl,
+  EcorePackageImpl,
+  EObject,
+  EPackageImpl,
+  EReferenceImpl,
+} from '@typemf/core';
 import { describe, expect, it } from 'vitest';
 import { computeEmfFragment, resolveEmfFragment } from '../emf-fragment.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
@@ -42,6 +50,21 @@ describe('computeEmfFragment / resolveEmfFragment', () => {
 
     expect(computeEmfFragment(untitledBook, [library])).toBe('//@cover');
     expect(resolveEmfFragment('//@cover', [library])).toBe(untitledBook);
+  });
+
+  it('gives an object whose ID attribute is set to no value no ID', () => {
+    const { libraryClass, bookClass, booksRef, titleAttr } = buildSampleMetamodel();
+    // With a default, an attribute set to undefined is set, but has no value.
+    titleAttr.setEType(EcorePackageImpl.eINSTANCE.getEString());
+    titleAttr.setDefaultValueLiteral('Untitled');
+    const library = createInstanceOf(libraryClass);
+    const book = createInstanceOf(bookClass);
+    (library.eGet(booksRef) as { add(v: EObject): void }).add(book);
+    book.eSet(titleAttr, undefined);
+    expect(book.eIsSet(titleAttr)).toBe(true);
+
+    expect(computeEmfFragment(book, [library])).toBe('//@books.0');
+    expect(resolveEmfFragment('undefined', [library])).toBeUndefined();
   });
 
   it('prefers the ID attribute over a positional path when one is set', () => {

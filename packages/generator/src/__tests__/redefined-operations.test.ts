@@ -290,6 +290,16 @@ describe('an operation that a feature implements', () => {
 
     eClass('Others', op('isOn', '!EBoolean'), op('getCount', '!EInt', { flags: 'lowerBound="1"' })),
     eClass('OwnOthers extends Others', attribute('on', '!EBoolean'), attribute('count', '!EInt')),
+    '<eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft"/><eLiterals name="Done" value="1"/></eClassifiers>',
+    eClass('StatusOp', op('getStatus', 'Status')),
+    eClass('RequiredStatusOp', op('getStatus', 'Status', { flags: 'lowerBound="1"' })),
+    eClass('StatusFeature', attribute('status', 'Status')),
+    eClass('OwnStatus extends StatusOp', attribute('status', 'Status')),
+    eClass('OwnRequiredStatus extends RequiredStatusOp', attribute('status', 'Status')),
+    eClass('StatusFeatureOp extends StatusFeature, StatusOp'),
+    eClass('StatusOpFeature extends StatusOp, StatusFeature'),
+    eClass('RequiredStatusFeature extends RequiredStatusOp, StatusFeature'),
+    eClass('RequiredInSubclass extends StatusFeature', op('getStatus', 'Status', { flags: 'lowerBound="1"' })),
     eClass('Items', op('getItems', 'Item', { flags: 'upperBound="-1"' })),
     eClass('OwnItems extends Items', reference('items', 'Item', 'upperBound="-1"')),
     eClass('ItemsFeature', reference('items', 'Item', 'upperBound="-1"')),
@@ -348,6 +358,26 @@ describe('an operation that a feature implements', () => {
     object.setCount(3);
     expect(object.isOn()).toBe(true);
     expect(object.getCount()).toBe(3);
+  });
+
+  it.each([
+    'OwnStatus',
+    'OwnRequiredStatus',
+    'StatusFeatureOp',
+    'StatusOpFeature',
+    'RequiredStatusFeature',
+    'RequiredInSubclass',
+  ])('%s has the getter of an enum', (className) => {
+    const object = create(className);
+    expect(object.getStatus()).toBe('Draft');
+    object.setStatus('Done');
+    expect(object.getStatus()).toBe('Done');
+  });
+
+  it('declares the getter of an enum again, which is never undefined', () => {
+    for (const className of ['StatusFeatureOp', 'StatusOpFeature'])
+      expect(content(`types/${className}.ts`)).toContain('getStatus(): Status;');
+    expect(content('types/RequiredStatusFeature.ts')).not.toContain('getStatus');
   });
 
   it.each(['OwnItems', 'ItemsFeatureOp'])('%s has the list of the feature', (className) => {

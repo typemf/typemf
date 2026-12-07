@@ -15,6 +15,7 @@ import {
 } from './class-members.js';
 import {
   argList,
+  attributeDefault,
   beanGetterName,
   classFeatureID,
   classifierAccessor,
@@ -40,6 +41,7 @@ import {
   isOptional,
   isClassifierDerived,
   isBookkeepingOperation,
+  findInvalidDefaults,
   findInvalidNames,
   findReservedNames,
   findUnnamedElements,
@@ -71,6 +73,7 @@ import {
   packageFields,
   paramList,
   primitiveDefaultValue,
+  primitiveIsNotDefault,
   referencedApiTypes,
   referencedOperationTypes,
   singleValuedFeatures,
@@ -80,6 +83,7 @@ import {
   switchSuperTypes,
   trivialDerivedFormula,
   tsFeatureType,
+  tsGetterType,
   tsOperationReturnType,
   tsOptionalScalarType,
   tsScalarType,
@@ -127,6 +131,7 @@ export const typescriptTemplateSet: TemplateSet = {
       ...findOtherPackageSuperTypes(pkg),
       ...findUnregisteredGenericSuperTypes(pkg),
       ...findFeatureAnnotationProblems(pkg),
+      ...findInvalidDefaults(pkg),
     ];
   },
   configureEnvironment(env: nunjucks.Environment, { pkg, options }): void {
@@ -149,6 +154,7 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('overloadDispatch', overloadDispatch);
     env.addGlobal('tsScalarType', tsScalarType);
     env.addGlobal('tsFeatureType', tsFeatureType);
+    env.addGlobal('tsGetterType', tsGetterType);
     env.addGlobal('tsOperationReturnType', tsOperationReturnType);
     env.addGlobal('isOptional', isOptional);
     env.addGlobal('isEClass', isEClass);
@@ -194,6 +200,8 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('beanGetterName', beanGetterName);
     env.addGlobal('isPrimitiveValueType', isPrimitiveValueType);
     env.addGlobal('primitiveDefaultValue', primitiveDefaultValue);
+    env.addGlobal('primitiveIsNotDefault', primitiveIsNotDefault);
+    env.addGlobal('attributeDefault', attributeDefault);
     env.addGlobal('tsOptionalScalarType', tsOptionalScalarType);
     env.addGlobal('groupOperationsByName', groupOperationsByName);
     env.addGlobal('mergedParamList', mergedParamList);

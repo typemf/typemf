@@ -140,6 +140,8 @@ These cases stop the generation with a message, although EMF generates some of t
 - a feature `name` and an operation `getName()` with a body, where EMF's `eGet` would run the body
 - an operation with a lower bound of 1 that is redefined with a lower bound of 0, or implemented by a
   getter that may return `undefined`. Set its lower bound to 0.
+- an operation with a lower bound of 0 that redefines an enum's getter, which is never `undefined`.
+  Set its lower bound to 1.
 
 `Ids`, in `LibraryPackage.ts`, holds the IDs as plain numbers: `Ids.Book.self` is the ID of the class
 `Book`, `Ids.Book.title` that of its feature `title`, and `Ids.Book.op0` that of its first operation.
@@ -205,6 +207,22 @@ never `undefined` and starts at the class's zero, as in EMF's generated code (`0
 `java.lang.Boolean` keeps `get`. The generated package sets each classifier's
 `instanceClassName` and `instanceTypeName`, which core reads for defaults and the conversion to
 and from text.
+
+A single-valued attribute starts with its default, as in EMF: its `defaultValueLiteral`, or for an
+enum without one the first literal. Until it is set, the getter and `eGet` return the default, and
+`eIsSet` is `false`. An attribute that holds its default counts as unset and is not saved. One that
+is `unsettable` counts as set once it is set, also to its default, unless its type is primitive.
+
+- The getter of an enum never returns `undefined` (`getStatus(): Status`), unless the enum has no
+  literals or the attribute has a `get` body. `setStatus(undefined)` stores the default.
+- `setTitle(undefined)` of another attribute with a default stores `undefined`. The attribute then
+  is set without a value, is not saved, and loads as its default. One that is `unsettable` or has a
+  `set` or `unset` body is unset instead.
+- With a `get` body, the body decides what the attribute reads as.
+- A default that is not a value of the attribute's type, such as `1.5` for an `EInt`, stops the
+  generation. For an enum, such a default is ignored: the attribute starts with the first literal.
+  Not checked are data types of your own that your factory's `createFromString` converts: those with
+  a `type`, of `java.util.Date` or `byte[]`, or of a Java class that Ecore has no data type for.
 
 A many-valued feature has no setter and is unset by clearing its list, so a `set` or `unset` on
 one is an error, and nothing is generated.

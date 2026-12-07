@@ -131,5 +131,9 @@ describe('references to classifiers of another .ecore file', () => {
     const shapesPkg = (await import(join(dir, 'js/shapes/impl/ShapesPackageImpl.js'))).ShapesPackageImpl.eINSTANCE;
     expect(drawingPkg.getCanvas_Shape().getEType()).toBe(shapesPkg.getShape());
     expect(drawingPkg.getCanvas_Color().getEType()).toBe(shapesPkg.getColor());
+    // An enum attribute starts with the first literal of the other package's enum.
+    const canvas = drawingPkg.getEFactoryInstance().create(drawingPkg.getCanvas());
+    expect(canvas.getColor()).toBe('RED');
+    expect(canvas.eIsSet(drawingPkg.getCanvas_Color())).toBe(false);
   });
 });
