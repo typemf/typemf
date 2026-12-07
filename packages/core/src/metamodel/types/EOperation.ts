@@ -22,7 +22,8 @@ export interface EOperation extends ETypedElement {
   getOperationID(): number;
   /**
    * Whether this operation overrides `someOperation`: it is declared in a subclass of
-   * `someOperation`'s class, with the same name and parameter types.
+   * `someOperation`'s class, with the same name and parameter types. Two types with the same Java
+   * class are the same.
    */
   isOverrideOf(someOperation: EOperation): boolean;
 }

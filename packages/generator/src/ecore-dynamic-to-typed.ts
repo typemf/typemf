@@ -255,6 +255,9 @@ export function convertDynamicEcoreToTyped(
       const op = new EOperationImpl();
       op.setName(byName<string>(dynOp, 'name') ?? '');
       applyType(dynOp, op);
+      // A user's class named EObject, read as Ecore's: an operation without a type would be `void`.
+      if (byNameRaw(dynOp, 'eType') !== undefined && op.getEType() === undefined)
+        op.setEType(EcorePackageImpl.eINSTANCE.getEObject());
       copyTypedElementFlags(dynOp, op);
       copyAnnotations(dynOp, op);
       const opLowerBound = byName<number>(dynOp, 'lowerBound');

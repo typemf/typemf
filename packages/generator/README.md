@@ -118,8 +118,28 @@ A class with several supertypes, such as `Shape extends Named, Scaled`, is gener
 - Two supertypes with a feature of the same name stop the generation, as EMF reports them as an
   error. A feature that is reached on two paths (`Attribute extends Named, Valued` with
   `Valued extends Named`) counts once.
+- Of an operation that several supertypes have, the last body counts.
 - Generic supertypes (`eGenericSuperTypes`) are not supported yet. Those of an `.ecore` file are
   ignored; in a package built in code, one that is missing from `eSuperTypes` stops the generation.
+
+A class can redefine an inherited operation that has the same parameter types:
+
+- Its return type can be narrower: a subclass, any class for `EObject`, any type for `EJavaObject`.
+- Without a body, it inherits the body. With a narrower return type, it throws when called.
+- A body can call `super.describe()`, where `super` is the first supertype. The classes that have
+  its class as a later supertype copy the body, so it has to work with their first supertype too.
+- A feature's getter or setter implements an inherited operation of its name: the feature
+  `definition` an operation `getDefinition()`.
+
+These cases stop the generation with a message, although EMF generates some of them:
+
+- a return type that does not fit the inherited one
+- an operation that overloads an inherited one, unless the class redefines all its overloads;
+  supertypes that overload an operation differently; and an operation such as `getName(EString)` next
+  to a feature `name`
+- a feature `name` and an operation `getName()` with a body, where EMF's `eGet` would run the body
+- an operation with a lower bound of 1 that is redefined with a lower bound of 0, or implemented by a
+  getter that may return `undefined`. Set its lower bound to 0.
 
 `Ids`, in `LibraryPackage.ts`, holds the IDs as plain numbers: `Ids.Book.self` is the ID of the class
 `Book`, `Ids.Book.title` that of its feature `title`, and `Ids.Book.op0` that of its first operation.
@@ -163,10 +183,11 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 
 Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/emf/2002/Ecore`,
 `body` from `http://www.eclipse.org/emf/2002/GenModel`. An operation without a body throws when
-called.
+called, unless it inherits one.
 
-An operation's return type includes `undefined` when its lower bound is 0 and its type is not a
-primitive. `required="true"` leaves `undefined` out and keeps the lower bound, as Ecore's
+An operation without a type returns `void`, one with several values an `EList`. Any other return
+type includes `undefined` when the operation's lower bound is 0 and its type is not a primitive.
+`required="true"` leaves `undefined` out and keeps the lower bound, as Ecore's
 `EFactory.create(eClass): EObject`, which has the lower bound 0 as in EMF.
 
 A data type's TypeScript type is, in this order: its `type`; the `type` of Ecore's data type with

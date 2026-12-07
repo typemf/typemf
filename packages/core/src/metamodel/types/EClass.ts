@@ -76,8 +76,8 @@ export interface EClass extends EClassifier {
    */
   getOperationID(operation: EOperation): number;
   /**
-   * The operation of this class that overrides `operation`, declared in a supertype, if any (see
-   * `EOperation.isOverrideOf()`). `undefined` if `operation` is declared in this class.
+   * The operation of this class or of a supertype that overrides `operation` in this class, if any
+   * (see `EOperation.isOverrideOf()`). `undefined` if `operation` is declared in this class.
    */
   getOverride(operation: EOperation): EOperation | undefined;
 }

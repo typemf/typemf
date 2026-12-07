@@ -78,6 +78,38 @@ describe('operation overrides', () => {
     expect(leaf.getOverride(baseOp)).toBe(leafOp);
     expect(base.getOverride(baseOp)).toBeUndefined();
   });
+
+  it('getOverride() returns the override of the most specific class, as EMF', () => {
+    const { leaf, baseOp, leafOp } = hierarchy();
+    const bottom = new EClassImpl();
+    bottom.getESuperTypes().add(leaf);
+    expect(bottom.getOverride(baseOp)).toBe(leafOp);
+    const bottomOp = operation(bottom, 'describe', EcorePackageImpl.eINSTANCE.getEString() as EDataTypeImpl);
+    expect(bottom.getOverride(baseOp)).toBe(bottomOp);
+    expect(bottom.getOverride(leafOp)).toBe(bottomOp);
+    expect(bottom.getOverride(bottomOp)).toBeUndefined();
+  });
+
+  it('isOverrideOf() compares the Java classes of the parameter types, as EMF', () => {
+    const dataType = (instanceClassName?: string, instanceTypeName?: string) => {
+      const type = new EDataTypeImpl();
+      type.setInstanceClassName(instanceClassName);
+      if (instanceTypeName !== undefined) type.setInstanceTypeName(instanceTypeName);
+      return type;
+    };
+    const overrides = (type: EDataTypeImpl, otherType: EDataTypeImpl) => {
+      const base = new EClassImpl();
+      const leaf = new EClassImpl();
+      leaf.getESuperTypes().add(base);
+      return operation(leaf, 'd', type).isOverrideOf(operation(base, 'd', otherType));
+    };
+    const eInt = EcorePackageImpl.eINSTANCE.getEInt() as EDataTypeImpl;
+    expect(overrides(dataType('int'), eInt)).toBe(true);
+    expect(overrides(dataType(undefined, 'int'), eInt)).toBe(true);
+    expect(overrides(dataType('long'), eInt)).toBe(false);
+    expect(overrides(dataType(), eInt)).toBe(false);
+    expect(overrides(dataType(), dataType())).toBe(false);
+  });
 });
 
 describe('EGenericType.getERawType()', () => {

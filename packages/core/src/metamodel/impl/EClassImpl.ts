@@ -376,8 +376,10 @@ export class EClassImpl extends EClassifierImpl implements EClass {
   }
   getOverride(operation: EOperation): EOperation | undefined {
     if (operation.getEContainingClass() === this) return undefined;
-    for (const candidate of this.getEAllOperations()) {
-      if (candidate.isOverrideOf(operation)) return candidate;
+    // From the end, as EMF: the operations of a class come after those of its supertypes.
+    const operations = this.getEAllOperations();
+    for (let i = operations.size() - 1; i >= 0; i--) {
+      if (operations.get(i)!.isOverrideOf(operation)) return operations.get(i);
     }
     return undefined;
   }

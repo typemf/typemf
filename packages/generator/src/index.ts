@@ -1,3 +1,4 @@
+export * from './class-members.js';
 export * from './cli-config.js';
 export * from './config-schema.js';
 export * from './ecore-loader.js';

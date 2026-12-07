@@ -96,7 +96,12 @@ export class EOperationImpl extends ETypedElementImpl implements EOperation {
     const otherParams = someOperation.getEParameters();
     if (params.size() !== otherParams.size()) return false;
     for (let i = 0; i < params.size(); i++) {
-      if (params.get(i)!.getEType() !== otherParams.get(i)!.getEType()) return false;
+      const type = params.get(i)!.getEType();
+      const otherType = otherParams.get(i)!.getEType();
+      if (type === otherType) continue;
+      const javaClass = type?.getInstanceTypeName() ?? type?.getInstanceClassName();
+      const otherJavaClass = otherType?.getInstanceTypeName() ?? otherType?.getInstanceClassName();
+      if (javaClass === undefined || javaClass !== otherJavaClass) return false;
     }
     return true;
   }
