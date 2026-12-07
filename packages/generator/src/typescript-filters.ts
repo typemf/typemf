@@ -376,11 +376,13 @@ function tsBaseType(classifier: EClassifier | undefined): string {
   return classifier.getName()!;
 }
 
-function isEcoreClassifier(classifier: EClassifier): boolean {
+/** Whether `classifier` is one of Ecore's. */
+export function isEcoreClassifier(classifier: EClassifier): boolean {
   return isEcorePackage(classifier.getEPackage());
 }
 
-function isEcorePackage(pkg: EPackage | undefined): boolean {
+/** Whether `pkg` is Ecore, also one read from a file. */
+export function isEcorePackage(pkg: EPackage | undefined): boolean {
   return pkg?.getNsURI() === EcorePackageImpl.eINSTANCE.getNsURI();
 }
 
@@ -672,9 +674,15 @@ export function beanGetterName(feature: EStructuralFeature): string {
 export function tsFeatureType(feature: ETypedElement): string {
   const scalar = tsScalarType(feature);
   if ('isMany' in feature && (feature as { isMany(): boolean }).isMany()) {
-    return `EList<${scalar}>`;
+    return listType(scalar);
   }
   return scalar;
+}
+
+/** `EList<scalar>`, whose import it registers. */
+function listType(scalar: string): string {
+  importCollector.add({ name: 'EList', location: 'types', foundational: true });
+  return `EList<${scalar}>`;
 }
 
 /** Whether a single-valued feature's getter/setter type should be nullable (unset is a real possibility). */
@@ -801,11 +809,48 @@ export function mergedParamList(group: EOperation[]): string {
     .join(', ');
 }
 
+/** How the generated `Impl` of a class implements an operation. */
+export interface OperationImplementation {
+  /** The one whose parameters, and body if it has one, are taken. */
+  operation: EOperation;
+  /** It only calls the method of the `Impl` the class extends. */
+  callsSuper: boolean;
+  /** The interface's method never returns `undefined`, but the body or the extended `Impl`'s method may. */
+  required: boolean;
+}
+
+/** The entry of `operation`, by default its own body. */
+export function implementationOf(
+  operation: EOperation,
+  implementations: OperationImplementation[]
+): OperationImplementation {
+  return implementations.find((i) => i.operation === operation) ?? { operation, callsSuper: false, required: false };
+}
+
+/** The return type of the method that implements an operation. */
+export function implementationReturnType({ operation, required }: OperationImplementation): string {
+  return required ? tsScalarType(operation) : tsOperationReturnType(operation);
+}
+
+/** The body of the method that implements an operation, undefined for none; `args` are passed to `super`. */
+export function implementationBody(
+  { operation, callsSuper, required }: OperationImplementation,
+  args = operation
+    .getEParameters()
+    .toArray()
+    .map((p) => p.getName()!)
+): string | undefined {
+  if (callsSuper) return `return super.${operation.getName()}(${args.join(', ')})${required ? '!' : ''};`;
+  const body = operationBody(operation);
+  if (body === undefined || !required) return body;
+  return `return ((): ${tsOperationReturnType(operation)} => {\n  ${body.replace(/\n/g, '\n  ')}\n})()!;`;
+}
+
 export interface OverloadBranch {
   operation: EOperation;
   /** The TypeScript condition that selects this overload. */
   condition: string;
-  /** The overload's body (layered, see operationBody), or undefined -> the branch throws its own "no body" error. */
+  /** The overload's body (layered, see implementationBody), or undefined -> the branch throws its own "no body" error. */
   body: string | undefined;
   /** `const <own name> = <merged name> as <own type>;` for each of the overload's own parameter names its body actually uses. */
   aliases: string[];
@@ -900,15 +945,21 @@ const escapeForSingleQuotes = (text: string) => text.replace(/\\/g, '\\\\').repl
  * when a needed test cannot be derived and no explicit condition was
  * given, or when two overloads end up with the same condition (they could
  * never be told apart, so the second would be unreachable).
+ *
+ * `implementations` says which overloads call the extended class's method instead of running a body.
  */
-export function overloadDispatch(group: EOperation[], className: string): OverloadDispatch {
+export function overloadDispatch(
+  group: EOperation[],
+  className: string,
+  implementations: OperationImplementation[] = []
+): OverloadDispatch {
   const name = group[0]!.getName();
   const stub = (why: string): OverloadDispatch => ({
     branches: [],
     stubMessage: escapeForSingleQuotes(`${className}.${name}() is overloaded and ${why} - nothing to generate.`),
   });
 
-  if (!group.some((op) => operationBody(op) !== undefined))
+  if (!group.some((op) => implementationBody(implementationOf(op, implementations)) !== undefined))
     return stub('none of its overloads has a `body` annotation');
 
   const merged = mergedParams(group);
@@ -948,7 +999,23 @@ export function overloadDispatch(group: EOperation[], className: string): Overlo
       condition = parts.join(' && ');
     }
 
-    const body = operationBody(op);
+    const implementation = implementationOf(op, implementations);
+    if (implementation.callsSuper) {
+      const args = params.map((p, i) => {
+        const type = tsFeatureType(p);
+        return merged[i]!.type === type && !merged[i]!.optional ? merged[i]!.name : `${merged[i]!.name} as ${type}`;
+      });
+      branches.push({
+        operation: op,
+        condition,
+        body: implementationBody(implementation, args),
+        aliases: [],
+        label,
+      });
+      continue;
+    }
+
+    const body = implementationBody(implementation);
     const code = body === undefined ? '' : codeOnly(body);
     const aliases =
       body === undefined
@@ -960,7 +1027,9 @@ export function overloadDispatch(group: EOperation[], className: string): Overlo
               ? [`const ${own} = ${merged_i.name} as ${tsFeatureType(p)};`]
               : [];
           });
-    branches.push({ operation: op, condition, body, aliases, label });
+    // Without it, a body that ends would go on to the error that no overload matches.
+    const returning = body !== undefined && isVoid(op) ? `${body}\nreturn;` : body;
+    branches.push({ operation: op, condition, body: returning, aliases, label });
   }
 
   const seen = new Map<string, string>();
@@ -1001,24 +1070,34 @@ export function overloadDispatch(group: EOperation[], className: string): Overlo
  * https://typemf.dev/generator also leaves out " | undefined", whatever the
  * lower bound: the operation always returns a value, but its metadata keeps
  * EMF's lower bound (Ecore's EFactory.create has 0).
+ *
+ * As in EMF, an operation without a type is `void`, and one with several
+ * values returns an `EList`.
  */
 export function tsOperationReturnType(op: EOperation): string {
+  if (isVoid(op)) return 'void';
   const scalar = tsScalarType(op);
+  if (op.isMany()) return listType(scalar);
   if (isPrimitiveValueType(op.getEType())) return scalar;
   if (op.isRequired() || isRequiredByAnnotation(op)) return scalar;
   if (scalar === 'unknown') return scalar; // `unknown | undefined` is just `unknown`
   return `${scalar} | undefined`;
 }
 
+/** Whether the operation returns nothing: it has no type. */
+export function isVoid(op: EOperation): boolean {
+  return op.getEType() === undefined && op.getEGenericType() === undefined;
+}
+
 /** Whether the operation's annotation with source https://typemf.dev/generator has the detail `required="true"`. */
-function isRequiredByAnnotation(op: EOperation): boolean {
+export function isRequiredByAnnotation(op: EOperation): boolean {
   const details = op.getEAnnotation(TYPEMF_GENERATOR_ANNOTATION_SOURCE)?.getDetails();
   return details !== undefined && detailValue(details, 'required') === 'true';
 }
 
 /** The merged implementation signature's return type for a group - the union of every overload's OWN (possibly optional) return type via tsOperationReturnType(), deduplicated (so an all-identical group collapses to just that one type, not a redundant self-union). */
-export function mergedReturnType(group: EOperation[]): string {
-  return [...new Set(group.map((op) => tsOperationReturnType(op)))].join(' | ');
+export function mergedReturnType(group: EOperation[], implementations: OperationImplementation[] = []): string {
+  return [...new Set(group.map((op) => implementationReturnType(implementationOf(op, implementations))))].join(' | ');
 }
 
 /**
@@ -1126,7 +1205,7 @@ export function superType(eClass: EClass): EClass | undefined {
  * supertype, whose `Impl` it extends, then `eClass` itself. Just `eClass` for a class with at most
  * one supertype.
  */
-function implementedClasses(eClass: EClass): EClass[] {
+export function implementedClasses(eClass: EClass): EClass[] {
   const allSuperTypes = eClass.getEAllSuperTypes().toArray();
   const extended = superType(eClass);
   const start = extended === undefined ? 0 : allSuperTypes.indexOf(extended) + 1;
@@ -1140,11 +1219,6 @@ function implementedClasses(eClass: EClass): EClass[] {
  */
 export function implementedFeatures(eClass: EClass): EStructuralFeature[] {
   return implementedClasses(eClass).flatMap((c) => c.getEStructuralFeatures().toArray());
-}
-
-/** Like {@link implementedFeatures}, for the operations, as EMF's `GenClass.getImplementedGenOperations()`. */
-export function implementedOperations(eClass: EClass): EOperation[] {
-  return implementedClasses(eClass).flatMap((c) => c.getEOperations().toArray());
 }
 
 /**
@@ -1287,33 +1361,6 @@ export function metaclassAccessorCollisionTypeNames(pkg: EPackage): string[] {
 }
 
 /**
- * A general validation pass, meant to run during generation (not just as
- * a one-off diagnostic): for every classifier in `pkg`, checks every name
- * that would be generated as one of its members - own or inherited bean
- * accessors, real operations, bookkeeping methods (classifierID/
- * featureID), and (for the package class specifically) metaclass
- * accessors - for a collision with something else generated under the
- * same name, EXCLUDING the two patterns the generator already resolves
- * correctly on its own (isBookkeepingOperation's exclusion, and
- * metaclassAccessorCollision's automatic overload-set generation).
- * Anything left over is a genuine, unhandled collision that would
- * silently produce wrong runtime behaviour (the later declaration wins,
- * no compile error) - generation should refuse to proceed rather than
- * emit it silently.
- *
- * Deliberately reuses the same real helpers the templates themselves
- * use (isBookkeepingOperation, groupOperationsByName, beanGetterName,
- * metaclassAccessorCollision) rather than a parallel reimplementation,
- * so this can never silently drift out of sync with what actually gets
- * generated.
- */
-export interface MemberCollision {
-  classifierName: string;
-  memberName: string;
-  sources: string[];
-}
-
-/**
  * The package, and every classifier, feature, operation, parameter, and enum literal in it, needs a name -
  * code generation cannot produce a meaningful `class {name} {}`/`get{name}()`/etc. for one that has
  * none (real Ecore.ecore's own `name` attribute is optional, matching real EMF, so this is a real,
@@ -1448,76 +1495,6 @@ export function findAccessorCollisions(pkg: EPackage): string[] {
     .map(
       ([accessor, elements]) => `${packageClassName(pkg)}.${accessor}: the accessor of both ${elements.join(' and ')}`
     );
-}
-
-export function findUnresolvedCollisions(pkg: EPackage): MemberCollision[] {
-  const packageClassifierName = 'EPackage';
-  const isSelfHosting = isEcorePackage(pkg);
-  const classifiers = [...pkg.getEClassifiers()].filter(isEClass);
-  const results: MemberCollision[] = [];
-
-  function scan(root: EClass, label: string, extra: Array<[string, string]>): void {
-    // The class and all its supertypes, each once: a feature reached twice in a diamond counts once,
-    // the same name from two different supertypes is a collision, as EMF's UniqueFeatureNames.
-    const classes = [root, ...root.getEAllSuperTypes()];
-    const byName = new Map<string, string[]>();
-    const add = (name: string, source: string) => {
-      if (!byName.has(name)) byName.set(name, []);
-      byName.get(name)!.push(source);
-    };
-
-    for (const [name, source] of extra) add(name, source);
-
-    for (const anc of classes) {
-      const ancName = anc.getName()!;
-      for (const f of anc.getEStructuralFeatures()) {
-        add(beanGetterName(f), `${ancName}.${f.getName()} getter`);
-        if (!f.isMany()) {
-          add('set' + f.getName()![0]!.toUpperCase() + f.getName()!.slice(1), `${ancName}.${f.getName()} setter`);
-        }
-      }
-      for (const group of groupOperationsByName(anc.getEOperations())) {
-        const op = group[0]!;
-        if (isBookkeepingOperation(op, anc)) continue; // already correctly excluded from generation
-        add(op.getName()!, `${ancName}.${op.getName()} operation`);
-      }
-      if (isClassifierDerived(anc) && ancName === 'EClassifier') {
-        add('getClassifierID', `${ancName} bookkeeping`);
-        add('setClassifierID', `${ancName} bookkeeping`);
-      }
-      if (isStructuralFeatureDerived(anc) && ancName === 'EStructuralFeature') {
-        add('getFeatureID', `${ancName} bookkeeping`);
-        add('setFeatureID', `${ancName} bookkeeping`);
-      }
-    }
-
-    for (const [name, sources] of byName) {
-      if (sources.length > 1) {
-        results.push({ classifierName: label, memberName: name, sources });
-      }
-    }
-  }
-
-  for (const c of classifiers) {
-    scan(c, c.getName()!, []);
-  }
-
-  if (isSelfHosting) {
-    // EcorePackage (the synthetic, generated package class) is never
-    // itself one of pkg.getEClassifiers() - it extends the real "EPackage"
-    // classifier, plus has its own metaclass accessors (one per
-    // classifier the package declares), auto-resolved by
-    // metaclassAccessorCollision where a real inherited operation exists.
-    const ePackageClassifier = classifiers.find((c) => c.getName() === packageClassifierName)!;
-    const ownAccessors: Array<[string, string]> = [];
-    for (const classifier of pkg.getEClassifiers()) {
-      if (metaclassAccessorCollision(classifier.getName()!, pkg)) continue; // already auto-resolved
-      ownAccessors.push(['get' + classifier.getName(), `EcorePackage.get${classifier.getName()} metaclass accessor`]);
-    }
-    scan(ePackageClassifier, 'EcorePackage', ownAccessors);
-  }
-
-  return results;
 }
 
 /**

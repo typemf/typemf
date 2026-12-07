@@ -4,6 +4,8 @@
     Impl it extends (see implementedFeatures). #}
 {% set features = implementedFeatures(eClass) %}
 {% set operations = implementedOperations(eClass) %}
+{% set implementations = operationImplementations(eClass) %}
+{% set redeclared = redeclaredMembers(eClass) %}
 {% file "types/" + eClass.getName() + ".ts" %}
 {% for s in eClass.getESuperTypes() %}
 {% set _ = useImport(s.getName(), "types", {foundational: false}) %}
@@ -13,6 +15,11 @@
 {% endfor %}
 {% for typeName in referencedOperationTypes(eClass.getEOperations(), eClass.getName(), superClass.getName() if superClass else '') %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
+{% endfor %}
+{% for member in redeclared %}
+{% for typeName in (referencedOperationTypes([member.operation], eClass.getName()) if member.operation else referencedApiTypes([member.feature], eClass.getName())) %}
+{% set _ = useImport(typeName, "types", {foundational: false}) %}
+{% endfor %}
 {% endfor %}
 
 {{ docComment(eClass) }}
@@ -31,6 +38,15 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {% for op in eClass.getEOperations() %}
 {{ docComment(op, "  ") }}
   {{ op.getName() }}({{ paramList(op) }}): {{ tsOperationReturnType(op) }};
+{% endfor %}
+{% for member in redeclared %}
+{% if member.operation %}
+  {{ member.name }}({{ paramList(member.operation) }}): {{ tsOperationReturnType(member.operation) }};
+{% elif member.kind == "setter" %}
+  {{ member.name }}(value: {{ tsOptionalScalarType(member.feature) }}): void;
+{% else %}
+  {{ member.name }}(): {{ tsFeatureType(member.feature) if member.feature.isMany() else tsOptionalScalarType(member.feature) }};
+{% endif %}
 {% endfor %}
 }
 {% endfile %}
@@ -243,9 +259,11 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
       impl-only (not on the public interface - see above) and bypasses eSet/eDidAdd/eDidRemove
       entirely, a plain, unnotified field assignment. Matches this session's earlier containerClass
       work exactly. #}
+{% if hasImplOnlySetter(feature) %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
     this._{{ feature.getName() }} = value;
   }
+{% endif %}
 {% elif setter %}
 {% set _featureImports = registerBodyImports(feature) %}
 {# The body runs as one operation, so its notifications are delivered after its last change, as
@@ -284,16 +302,16 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     each position, later positions optional when arities differ). Its body dispatches on the runtime
     arguments to the overload's own body (see overloadDispatch), or, when that is not possible or no
     overload has a body, is a single throwing stub saying why. #}
-{% set dispatch = overloadDispatch(group, op.getEContainingClass().getName()) %}
+{% set dispatch = overloadDispatch(group, op.getEContainingClass().getName(), implementations) %}
 {% for o in group %}
-  {{ o.getName() }}({{ paramList(o) }}): {{ tsOperationReturnType(o) }};
+  {{ o.getName() }}({{ paramList(o) }}): {{ implementationReturnType(implementationOf(o, implementations)) }};
 {% endfor %}
-  {{ op.getName() }}({{ mergedParamList(group) }}): {{ mergedReturnType(group) }} {
+  {{ op.getName() }}({{ mergedParamList(group) }}): {{ mergedReturnType(group, implementations) }} {
 {% if dispatch.stubMessage %}
     throw new Error('{{ dispatch.stubMessage }}');
 {% else %}
 {% for branch in dispatch.branches %}
-{% if branch.body %}
+{% if branch.body and not implementationOf(branch.operation, implementations).callsSuper %}
 {% set _bodyImports = registerBodyImports(branch.operation) %}
 {% endif %}
     if ({{ branch.condition }}) {
@@ -311,10 +329,13 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
 {% endif %}
   }
 {% else %}
-{% set body = operationBody(op) %}
+{% set implementation = implementationOf(op, implementations) %}
+{% set body = implementationBody(implementation) %}
 {% if body %}
+{% if not implementation.callsSuper %}
 {% set _bodyImports = registerBodyImports(op) %}
-  {{ op.getName() }}({{ paramList(op) }}): {{ tsOperationReturnType(op) }} {
+{% endif %}
+  {{ op.getName() }}({{ paramList(op) }}): {{ implementationReturnType(implementation) }} {
     {{ body | indent(4) }}
   }
 {% else %}

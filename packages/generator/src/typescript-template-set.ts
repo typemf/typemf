@@ -7,6 +7,13 @@ import { typescriptOptionsSchema } from './typescript-options-schema.js';
 import { beginGeneration } from './generation-context.js';
 import { importCollector, ImportLocation, locationOfPath } from './import-collector.js';
 import {
+  findUnresolvedCollisions,
+  hasImplOnlySetter,
+  implementedOperations,
+  operationImplementations,
+  redeclaredMembers,
+} from './class-members.js';
+import {
   argList,
   beanGetterName,
   classFeatureID,
@@ -26,7 +33,6 @@ import {
   groupOperationsByName,
   idsName,
   implementedFeatures,
-  implementedOperations,
   isEClass,
   isEDataType,
   isEEnum,
@@ -37,7 +43,6 @@ import {
   findInvalidNames,
   findReservedNames,
   findUnnamedElements,
-  findUnresolvedCollisions,
   findFeatureAnnotationProblems,
   findOtherPackageSuperTypes,
   findUnregisteredGenericSuperTypes,
@@ -48,6 +53,9 @@ import {
   isPrimitiveValueType,
   jsString,
   mergedParamList,
+  implementationBody,
+  implementationOf,
+  implementationReturnType,
   mergedReturnType,
   metadataEClassesOf,
   featureGetter,
@@ -112,7 +120,9 @@ export const typescriptTemplateSet: TemplateSet = {
       ...findReservedNames(pkg),
       ...findAccessorCollisions(pkg),
       ...findUnresolvedCollisions(pkg).map(
-        (c) => `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}`
+        (c) =>
+          `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}` +
+          (c.reason === undefined ? '' : `: ${c.reason}`)
       ),
       ...findOtherPackageSuperTypes(pkg),
       ...findUnregisteredGenericSuperTypes(pkg),
@@ -133,6 +143,7 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('featureUnsetter', featureUnsetter);
     env.addGlobal('isReadOnlyFeature', isReadOnlyFeature);
     env.addGlobal('needsImplOnlySetter', needsImplOnlySetter);
+    env.addGlobal('hasImplOnlySetter', hasImplOnlySetter);
     env.addGlobal('customBodyNeedsOwnField', customBodyNeedsOwnField);
     env.addGlobal('registerBodyImports', registerBodyImports);
     env.addGlobal('overloadDispatch', overloadDispatch);
@@ -154,6 +165,11 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('superTypeChain', superTypeChain);
     env.addGlobal('implementedFeatures', implementedFeatures);
     env.addGlobal('implementedOperations', implementedOperations);
+    env.addGlobal('operationImplementations', operationImplementations);
+    env.addGlobal('implementationOf', implementationOf);
+    env.addGlobal('implementationBody', implementationBody);
+    env.addGlobal('implementationReturnType', implementationReturnType);
+    env.addGlobal('redeclaredMembers', redeclaredMembers);
     env.addGlobal('classFeatureID', classFeatureID);
     env.addGlobal('classifierAccessor', classifierAccessor);
     env.addGlobal('featureAccessor', featureAccessor);

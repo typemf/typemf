@@ -14,7 +14,8 @@ import {
 } from '@typemf/core';
 import { loadEcorePackage } from '../ecore-loader.js';
 import { generate } from '../generate.js';
-import { findUnnamedElements, findUnresolvedCollisions, metaclassAccessorCollision } from '../typescript-filters.js';
+import { findUnresolvedCollisions } from '../class-members.js';
+import { findUnnamedElements, metaclassAccessorCollision } from '../typescript-filters.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
 import { loadEcoreText } from './generated-module.js';
 import { annotatedDataType } from './sample-metamodel.js';
@@ -251,6 +252,162 @@ describe('generate() with generic supertypes (#29, until #38)', () => {
 
   it('accepts a generic supertype that is in eSuperTypes', () => {
     expect(() => generate(docWithGenericBody('Named, Body'), typescriptTemplateSet)).not.toThrow();
+  });
+});
+
+describe('redefined operations that stop the generation (#30)', () => {
+  const ECORE = 'http://www.eclipse.org/emf/2002/Ecore#//';
+  const eType = (type?: string) =>
+    type === undefined ? '' : type.startsWith('E') ? `eType="ecore:EDataType ${ECORE}${type}"` : `eType="#//${type}"`;
+  const op = (name: string, type?: string, flags = '', params: string[] = []) =>
+    `<eOperations name="${name}" ${eType(type)} ${flags}>` +
+    params.map((p, i) => `<eParameters name="p${i}" ${eType(p)}/>`).join('') +
+    '</eOperations>';
+  const opWithBody = (name: string, type = 'EString') =>
+    `<eOperations name="${name}" ${eType(type)}><eAnnotations source="https://typemf.dev/generator"><details key="body" value="return 'a';"/></eAnnotations></eOperations>`;
+  const feature = (name: string, type = 'EString', flags = '') =>
+    `<eStructuralFeatures xsi:type="ecore:${type.startsWith('E') ? 'EAttribute' : 'EReference'}" name="${name}" ${eType(type)} ${flags}/>`;
+  const eClass = (header: string, ...members: string[]) => {
+    const [name, superTypes] = header.split(' extends ');
+    const uris = superTypes?.split(', ').map((s) => `#//${s}`);
+    return `<eClassifiers xsi:type="ecore:EClass" name="${name}" ${uris ? `eSuperTypes="${uris.join(' ')}"` : ''}>${members.join('')}</eClassifiers>`;
+  };
+  const problems = async (...classifiers: string[]) => {
+    const pkg = await loadEcoreText(`<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore"
+    name="ops" nsURI="https://typemf.dev/test/ops" nsPrefix="ops">${classifiers.join('')}</ecore:EPackage>`);
+    return typescriptTemplateSet.validate!(pkg, {});
+  };
+  const collision = (member: string, first: string, second: string) =>
+    `${member}: name collision between ${first} and ${second}`;
+  const REQUIRED = 'lowerBound="1"';
+  const base = eClass('Base') + eClass('Derived extends Base');
+
+  it.each([
+    ['another type', [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EInt'))]],
+    ['a wider type', [base, eClass('A', op('d', 'Derived')), eClass('B extends A', op('d', 'Base'))]],
+    ['a type instead of none', [eClass('A', op('d')), eClass('B extends A', op('d', 'EString'))]],
+    ['no type instead of one', [eClass('A', op('d', 'EJavaObject')), eClass('B extends A', op('d'))]],
+    ['a list', [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EString', 'upperBound="-1"'))]],
+    [
+      'a list of a narrower type',
+      [
+        base,
+        eClass('A', op('d', 'Base', 'upperBound="-1"')),
+        eClass('B extends A', op('d', 'Derived', 'upperBound="-1"')),
+      ],
+    ],
+    [
+      'other parameters',
+      [eClass('A', op('d', 'EString', '', ['EString'])), eClass('B extends A', op('d', 'EString', '', ['EInt']))],
+    ],
+    [
+      'only one of the overloads',
+      [
+        eClass('A', op('d', 'EString', '', ['EString']), op('d', 'EString', '', ['EInt'])),
+        eClass('B extends A', op('d', 'EString', '', ['EString'])),
+      ],
+    ],
+  ])('a redefinition with %s', async (_label, classes) => {
+    expect(await problems(...classes)).toEqual([collision('B.d', 'B.d operation', 'A.d operation')]);
+  });
+
+  it('a redefinition that may return undefined, unlike the inherited operation', async () => {
+    expect(
+      await problems(eClass('A', op('d', 'EString', REQUIRED)), eClass('B extends A', op('d', 'EString')))
+    ).toEqual([
+      `${collision('B.d', 'B.d operation', 'A.d operation')}: the B.d operation may return undefined, but the A.d operation has a lower bound of 1`,
+    ]);
+  });
+
+  it('a getter that may return undefined, unlike the operation', async () => {
+    expect(
+      await problems(
+        eClass('A', op('getBase', 'Base', REQUIRED)),
+        eClass('B extends A', feature('base', 'Base', REQUIRED)),
+        eClass('Base')
+      )
+    ).toEqual([
+      `${collision('B.getBase', 'B.base getter', 'A.getBase operation')}: the B.base getter may return undefined, but the A.getBase operation has a lower bound of 1`,
+    ]);
+  });
+
+  it.each([
+    ['another type', [eClass('A', op('getName', 'EInt')), eClass('B extends A', feature('name'))]],
+    ['parameters', [eClass('A', op('getName', 'EString', '', ['EString'])), eClass('B extends A', feature('name'))]],
+    [
+      'a body in a later supertype',
+      [eClass('Z'), eClass('A', opWithBody('getName')), eClass('B extends Z, A', feature('name'))],
+    ],
+  ])('a getter in place of an operation with %s', async (_label, classes) => {
+    expect(await problems(...classes)).toEqual([collision('B.getName', 'B.name getter', 'A.getName operation')]);
+  });
+
+  it('a setter in place of an operation that returns a value or has another parameter', async () => {
+    const expected = [collision('B.setName', 'B.name setter', 'A.setName operation')];
+    const b = eClass('B extends A', feature('name'));
+    expect(await problems(eClass('A', op('setName', 'EString', '', ['EString'])), b)).toEqual(expected);
+    expect(await problems(eClass('A', op('setName', undefined, '', ['EInt'])), b)).toEqual(expected);
+  });
+
+  it('a feature and an operation of the same name in one class', async () => {
+    const expected = [collision('A.getName', 'A.name getter', 'A.getName operation')];
+    expect(await problems(eClass('A', feature('name'), op('getName', 'EString')))).toEqual(expected);
+    expect(await problems(eClass('A', feature('name'), op('getName', 'EString', '', ['EString'])))).toEqual(expected);
+  });
+
+  it('an operation with a body in place of an inherited getter, once', async () => {
+    expect(
+      await problems(eClass('F', feature('name')), eClass('B extends F', opWithBody('getName')), eClass('C extends B'))
+    ).toEqual([collision('B.getName', 'B.getName operation', 'F.name getter')]);
+  });
+
+  it('an operation with a body that EMF takes for the getter of another supertype', async () => {
+    const volatile = eClass('V', feature('name', 'EString', 'volatile="true" transient="true" derived="true"'));
+    const classes = [eClass('Z'), eClass('F', feature('name')), eClass('A', opWithBody('getName')), volatile];
+    expect(await problems(...classes, eClass('T extends F, A'))).toEqual([
+      collision('T.getName', 'F.name getter', 'A.getName operation'),
+    ]);
+    expect(await problems(...classes, eClass('T extends Z, A, V'))).toEqual([
+      collision('T.getName', 'A.getName operation', 'V.name getter'),
+    ]);
+  });
+
+  it('an operation with a body of an interface, which has no Impl in EMF', async () => {
+    const asInterface = (eClassText: string) =>
+      eClassText.replace('<eClassifiers', '<eClassifiers interface="true" abstract="true"');
+    const expected = [collision('C.getName', 'C.name getter', 'I.getName operation')];
+    const operation = eClass('I', opWithBody('getName'));
+    expect(await problems(asInterface(operation), eClass('C extends I', feature('name')))).toEqual(expected);
+    expect(await problems(operation, eClass('C extends I', feature('name')))).toEqual([]);
+    const getter = [eClass('X', opWithBody('getName')), eClass('C extends I, X')];
+    expect(await problems(asInterface(eClass('I', feature('name'))), ...getter)).toEqual([]);
+    expect(await problems(eClass('I', feature('name')), ...getter)).toEqual([
+      collision('C.getName', 'I.name getter', 'X.getName operation'),
+    ]);
+  });
+
+  it('two features of the same name, also if their accessors differ', async () => {
+    const fixed = 'changeable="false"';
+    const b = eClass('B extends A', feature('flag'));
+    const expected = [collision('B.flag', 'B.flag feature', 'A.flag feature')];
+    expect(await problems(eClass('A', feature('flag', 'EBoolean', fixed)), b, eClass('C extends B'))).toEqual(expected);
+    expect(await problems(eClass('A', feature('flag', 'EBoolean')), b)).toEqual([
+      collision('B.setFlag', 'B.flag setter', 'A.flag setter'),
+    ]);
+    expect(await problems(eClass('A', feature('flag')), b)).toHaveLength(2);
+  });
+
+  it('operations of two supertypes whose types or parameters differ', async () => {
+    const a = eClass('A', op('d', 'EString'));
+    const b = eClass('B', op('d', 'EInt'));
+    const expected = [collision('T.d', 'A.d operation', 'B.d operation')];
+    expect(await problems(a, b, eClass('T extends A, B'))).toEqual(expected);
+    expect(await problems(a, eClass('B', op('d', 'EString', '', ['EInt'])), eClass('T extends A, B'))).toEqual(
+      expected
+    );
   });
 });
 
