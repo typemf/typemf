@@ -9,8 +9,10 @@ import {
   EObjectSerializer,
   isEClass,
   isEEnum,
+  isEGenericType,
   isEReference,
   isEStructuralFeature,
+  isETypeParameter,
   createProxy,
   getProxyURI,
   Resource,
@@ -139,6 +141,9 @@ function needsEagerOwnFeatures(obj: EObject): boolean {
   // enum itself being eagerly resolved (as a structural feature's own eType, just above) was
   // never enough on its own; its own eLiterals need the same treatment, one level further in.
   if (isEEnum(obj)) return true;
+  // The eType of a feature with a generic type is computed from that type, and from the bounds of its
+  // type parameter.
+  if (isEGenericType(obj) || isETypeParameter(obj)) return true;
   return false;
 }
 

@@ -28,7 +28,7 @@ This extension is a preview. File formats and behavior may still change before 1
   and `.json` it asks for the class of the root element. The file is marked as changed and written
   when you save.
 - **Missing metamodels.** When a file uses a metamodel that isn't registered, the editor asks you
-  to select the `.ecore` file(s) for it.
+  to select the `.ecore` file(s) for it. The `.ecore` files these refer to are loaded too.
 
 ## Opening files
 

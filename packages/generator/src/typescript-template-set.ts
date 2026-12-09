@@ -61,6 +61,7 @@ import {
   mergedReturnType,
   metadataEClassesOf,
   featureGetter,
+  featureIsSet,
   featureSetter,
   featureUnsetter,
   isReadOnlyFeature,
@@ -145,6 +146,7 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('operationBody', operationBody);
     env.addGlobal('featureGetter', featureGetter);
     env.addGlobal('featureSetter', featureSetter);
+    env.addGlobal('featureIsSet', featureIsSet);
     env.addGlobal('featureUnsetter', featureUnsetter);
     env.addGlobal('isReadOnlyFeature', isReadOnlyFeature);
     env.addGlobal('needsImplOnlySetter', needsImplOnlySetter);

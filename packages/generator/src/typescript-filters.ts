@@ -131,7 +131,7 @@ export function operationBody(operation: EOperation): string | undefined {
 
 /**
  * The annotation source for a structural feature's own custom getter/setter/unsetter
- * bodies: `get`, `set` and `unset` details of the annotation with source
+ * bodies: `get`, `set`, `unset` and `isSet` details of the annotation with source
  * https://typemf.dev/generator/feature. Deliberately NOT layered with a
  * GenModel fallback (unlike documentationOf/operationBody) - this source
  * was specified on its own, with no second layer requested.
@@ -181,6 +181,11 @@ export function featureSetter(feature: EStructuralFeature): string | undefined {
  */
 export function featureUnsetter(feature: EStructuralFeature): string | undefined {
   return featureDetail(feature, 'unset');
+}
+
+/** The body of a feature's case in the generated `eIsSet` (`isSet` detail), instead of the test whether its value is the default. */
+export function featureIsSet(feature: EStructuralFeature): string | undefined {
+  return featureDetail(feature, 'isSet');
 }
 
 /**
@@ -285,9 +290,7 @@ export function trivialDerivedFormula(feature: EStructuralFeature): string | und
 /**
  * The TypeScript type name for a classifier's scalar form (no EList
  * wrapping). `undefined`, a feature without a type, reads as @typemf/core's
- * EObject; so does a type that is a user's class named "EObject", which the
- * conversion of a parsed .ecore file leaves out (see
- * ecore-dynamic-to-typed.ts).
+ * EObject.
  */
 export function tsScalarType(type: EClassifier | ETypedElement | undefined): string {
   if (type !== undefined && isTypedElement(type)) return tsTypeReference(type.getEType(), type.getEGenericType());
@@ -315,6 +318,8 @@ function tsTypeReference(classifier: EClassifier | undefined, genericType: EGene
   const base = tsBaseType(classifier);
   const parameterCount = classifier?.getETypeParameters().size() ?? 0;
   if (parameterCount === 0) return base;
+  // The bound of a type parameter: the interface generated for it has no type parameters (#38).
+  if (genericType?.getETypeParameter() !== undefined && classifier && isEClass(classifier)) return base;
   const given = genericType?.getETypeArguments();
   const args: string[] = [];
   for (let i = 0; i < parameterCount; i++) {
@@ -1621,6 +1626,7 @@ export function findReservedNames(pkg: EPackage): string[] {
     const name = classifier.getName()!;
     if (RESERVED_WORDS.has(name) || TYPE_WORDS.has(name)) problems.push(`${name}: the name is reserved in TypeScript`);
     if (!isEClass(classifier)) continue;
+    if (name === 'EObject') problems.push(`${name}: the name is that of the type every generated class extends`);
     if (
       generatedTypes.includes(name) ||
       (name === `${factoryClassName(pkg)}Impl` && concreteClasses.includes(classifier))
@@ -1789,21 +1795,17 @@ export function detailsEntries(annotation: EAnnotation): { key: string; value: s
   return [...annotation.getDetails()].map((entry) => ({ key: entry.getKey() ?? '', value: entry.getValue() ?? '' }));
 }
 
-/** The classes of `pkg` that code is generated for: all but one named EObject, which is @typemf/core's hand-written one. */
+/** The classes of `pkg` that code is generated for: all but Ecore's EObject, which is @typemf/core's hand-written one. */
 export function eClassesOf(pkg: EPackage): EClass[] {
   return pkg
     .getEClassifiers()
     .toArray()
-    .filter((c): c is EClass => isEClass(c) && c.getName() !== 'EObject');
+    .filter((c): c is EClass => isEClass(c) && c !== ecoreEObjectOf(pkg));
 }
 
 /** The classes of `pkg` that the generated package describes: those of {@link eClassesOf} and Ecore's own EObject. */
 export function metadataEClassesOf(pkg: EPackage): EClass[] {
-  const eObject = ecoreEObjectOf(pkg);
-  return pkg
-    .getEClassifiers()
-    .toArray()
-    .filter((c): c is EClass => isEClass(c) && (c.getName() !== 'EObject' || c === eObject));
+  return pkg.getEClassifiers().toArray().filter(isEClass);
 }
 
 /** Ecore's own EObject, if `pkg` is Ecore, as EMF's `GenClass.isEObject()`; undefined for a user's class of that name. */

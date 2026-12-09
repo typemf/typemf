@@ -15,3 +15,8 @@ export function registerIfNew(registry: EPackageRegistry, pkg: EPackage): void {
   const nsURI = pkg.getNsURI();
   if (!nsURI || !registry.containsPackage(nsURI)) registry.register(pkg);
 }
+
+/** Registers the packages of `packages` that have an nsURI for which `registry` has none yet. */
+export function registerAllIfNew(registry: EPackageRegistry, packages: Iterable<EPackage>): void {
+  for (const pkg of packages) if (pkg.getNsURI()) registerIfNew(registry, pkg);
+}

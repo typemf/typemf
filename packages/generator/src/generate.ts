@@ -1,8 +1,7 @@
-import { EPackage } from '@typemf/core';
+import { assignFreshIds, EPackage } from '@typemf/core';
 import nunjucks from 'nunjucks';
 import { FileExtension } from './file-extension.js';
 import { GeneratedFile } from './generated-file.js';
-import { assignFreshIds } from './id-assignment.js';
 import { TemplateSet } from './template-set.js';
 
 /**

@@ -79,7 +79,11 @@ nsURI:
 
 A value starting with `./` or `../` is the folder of the other package's generated code, relative
 to `outputDir`. Any other value is a module name that exports its types and its `PackageImpl`.
-Classifiers of Ecore need no entry. Supertypes from another package are not supported yet.
+Classifiers of Ecore need no entry. Supertypes from another package are not supported yet, and files
+that refer to each other stop the generation.
+
+Any problem with one of the files stops the generation, such as a reference to a class that does not
+exist.
 
 A reference to any object is typed Ecore's `EObject`
 (`eType="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"`). Its TypeScript type is
@@ -119,8 +123,9 @@ A class with several supertypes, such as `Shape extends Named, Scaled`, is gener
   error. A feature that is reached on two paths (`Attribute extends Named, Valued` with
   `Valued extends Named`) counts once.
 - Of an operation that several supertypes have, the last body counts.
-- Generic supertypes (`eGenericSuperTypes`) are not supported yet. Those of an `.ecore` file are
-  ignored; in a package built in code, one that is missing from `eSuperTypes` stops the generation.
+- A generic supertype (`eGenericSuperTypes`) of an `.ecore` file counts as a supertype, without its
+  type arguments. In a package built in code, one that is missing from `eSuperTypes` stops the
+  generation.
 
 A class can redefine an inherited operation that has the same parameter types:
 
@@ -160,6 +165,7 @@ These names stop the generation with a message:
 - a name that is not an identifier, such as `first-name`
 - a class, enum or parameter named as a reserved word of TypeScript (`class`, `default`), and an
   operation `constructor` or `new`
+- a class `EObject`
 - a class named as a type generated for the package (`LibraryPackage`, `LibraryFactory`,
   `LibrarySwitch`; `LibraryFactoryImpl` too, unless it is abstract)
 - a feature `eContainer`, `eContainingFeature`, `eProxy` or `eDirectResource`, unless it is computed
@@ -180,7 +186,7 @@ The generator reads these `EAnnotation` details from the `.ecore` file:
 | `https://typemf.dev/generator`         | `body`                          | operation          | TypeScript method body                            |
 | `https://typemf.dev/generator`         | `required`                      | operation          | `true`: the return type is never `undefined`      |
 | `https://typemf.dev/generator`         | `type`                          | data type          | TypeScript type the data type maps to             |
-| `https://typemf.dev/generator/feature` | `get`, `set`, `unset`           | structural feature | custom getter, setter and `eUnset` body           |
+| `https://typemf.dev/generator/feature` | `get`, `set`, `unset`, `isSet`  | structural feature | custom getter, setter, `eUnset`, `eIsSet` body    |
 | `https://typemf.dev/generator/import`  | `type`, `from`, `internal-from` | data type          | symbol to import and the module to import it from |
 
 Fallbacks: `documentation` is also read from the source `http://www.eclipse.org/emf/2002/Ecore`,

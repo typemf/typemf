@@ -60,6 +60,7 @@ export * from './registry/epackage-registry-impl.js';
 // resource
 export * from './resource/diagnostic.js';
 export * from './resource/eobject-address.js';
+export * from './resource/load-epackage.js';
 export * from './resource/proxy.js';
 export * from './resource/resource.js';
 export * from './resource/resource-factory.js';
@@ -78,4 +79,5 @@ export * from './metamodel/EcorePackage.js';
 export * from './metamodel/EcoreFactory.js';
 export * from './metamodel/impl/EcorePackageImpl.js';
 export * from './metamodel/impl/EcoreFactoryImpl.js';
+export * from './metamodel/util/assign-ids.js';
 export * from './metamodel/util/EcoreTypeGuards.js';

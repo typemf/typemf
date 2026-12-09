@@ -88,6 +88,27 @@ place, so saving writes the reference as it was read. `resolveFeature(object, fe
 reads a reference (not in references with `resolveProxies` false); a saved reference then names
 its target's current location. `resolveAll` returns the proxies it could not replace.
 
+## Loading a metamodel
+
+`loadEPackage` reads a `.ecore` file and makes its package ready for use, without generated code:
+
+```ts
+import { loadEPackage, URI } from '@typemf/core';
+
+const { ePackage, problems } = await loadEPackage(resourceSet, URI.createFileURI('/path/library.ecore'));
+```
+
+- The resource set needs the format and the file access, as above. The package, its subpackages and
+  those of the `.ecore` files it refers to are registered in the resource set's package registry, so
+  that it can load instances of them. A package that is already registered for an nsURI stays.
+- `problems` lists what is wrong with the files, such as a file that can't be read or a reference that
+  leads nowhere. `ePackage` is `undefined` if the file has no package.
+- `loadEPackages(resourceSet, uris)` loads several files. They can refer to each other by nsURI, in any
+  order.
+- A generic supertype (`eGenericSuperTypes`) is added to `eSuperTypes`, and a generic exception to
+  `eExceptions`. Don't save such a package: the file would have both lists, which EMF reads as the
+  supertype twice.
+
 ## Data types
 
 A data type is known by its `instanceClassName`, the Java class EMF uses: its default value, the
@@ -117,7 +138,7 @@ EMF derives from `instanceTypeName` counts: the name without type arguments
 is not primitive (a type parameter). A data type with neither counts as Ecore's data type of the
 same name only in a package with Ecore's nsURI (a copy of Ecore). A data type without a package
 (as in the Instance Editor's webview), or of a package without a factory (one read from a
-`.ecore` file without `setEFactoryInstance()`), converts with the factory of Ecore's data type.
+`.ecore` file without `loadEPackage`), converts with the factory of Ecore's data type.
 
 The text forms are EMF's:
 

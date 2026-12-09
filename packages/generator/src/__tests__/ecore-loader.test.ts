@@ -7,6 +7,7 @@ import { EClass, EcorePackageImpl, EDataType, EReference } from '@typemf/core';
 import { loadEcorePackage } from '../ecore-loader.js';
 import { generate } from '../generate.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
+import { generateModule } from './generated-module.js';
 
 /** A small .ecore file in EMF's XMI conventions (name-based fragments, xsi:type). */
 const SAMPLE_ECORE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -221,6 +222,149 @@ describe('loadEcorePackage - references to Ecore classifiers', () => {
       'utf-8'
     );
 
-    await expect(loadEcorePackage(path)).rejects.toThrow(/Cannot resolve the classifier reference/);
+    await expect(loadEcorePackage(path)).rejects.toThrow(/https:\/\/example\.org\/other: Cannot be read/);
+  });
+});
+
+describe('loadEcorePackage - what it passes on to the generator (#28)', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'typemf-ecore-loader-test-'));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** Writes the package `name` to `<name>.ecore` and returns the path. */
+  async function write(name: string, content: string): Promise<string> {
+    const path = join(dir, `${name}.ecore`);
+    await writeFile(
+      path,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="${name}" nsURI="https://example.org/${name}" nsPrefix="${name}">${content}</ecore:EPackage>`,
+      'utf-8'
+    );
+    return path;
+  }
+
+  it('names every problem, with its file', async () => {
+    await write('b', `<eClassifiers xsi:type="ecore:EClass" name="B" eSuperTypes="#//Nope"/>`);
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="A" eSuperTypes="b.ecore#//B missing.ecore#//M"/>`
+    );
+
+    await expect(loadEcorePackage(path)).rejects.toThrow(
+      /^Cannot load '.*a\.ecore':\n(?=[^]*- file:.*missing\.ecore: Cannot be read)(?=[^]*- file:.*b\.ecore: .*#\/\/Nope)/
+    );
+  });
+
+  it('rejects files that refer to each other', async () => {
+    const path = await write('a', `<eClassifiers xsi:type="ecore:EClass" name="A" eSuperTypes="b.ecore#//B"/>`);
+    await write(
+      'b',
+      `<eClassifiers xsi:type="ecore:EClass" name="B"><eStructuralFeatures xsi:type="ecore:EReference" name="a" eType="ecore:EClass a.ecore#//A"/></eClassifiers>`
+    );
+
+    await expect(loadEcorePackage(path)).rejects.toThrow(
+      /Cyclic references between \.ecore files are not supported: file:.*a\.ecore -> file:.*b\.ecore -> file:.*a\.ecore$/
+    );
+  });
+
+  it('accepts two files that refer to the same one', async () => {
+    await write('c', `<eClassifiers xsi:type="ecore:EClass" name="C"/>`);
+    await write('b', `<eClassifiers xsi:type="ecore:EClass" name="B" eSuperTypes="c.ecore#//C"/>`);
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="A" eSuperTypes="b.ecore#//B c.ecore#//C"/>`
+    );
+
+    const a = (await loadEcorePackage(path)).getEClassifier('A') as EClass;
+
+    expect(a.getESuperTypes().map((c) => c.getName())).toEqual(['B', 'C']);
+  });
+
+  it('keeps exceptions, bounds of type parameters and subpackages', async () => {
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="A">
+        <eTypeParameters name="T"><eBounds eClassifier="#//A"/></eTypeParameters>
+        <eOperations name="run" eExceptions="#//Failure"/>
+      </eClassifiers>
+      <eClassifiers xsi:type="ecore:EDataType" name="Failure" instanceClassName="java.lang.Exception"/>
+      <eSubpackages name="sub" nsURI="https://example.org/sub" nsPrefix="sub"/>`
+    );
+
+    const pkg = await loadEcorePackage(path);
+
+    const a = pkg.getEClassifier('A') as EClass;
+    expect(a.getEOperations().get(0).getEExceptions().toArray()).toEqual([pkg.getEClassifier('Failure')]);
+    expect(a.getETypeParameters().get(0).getEBounds().get(0).getEClassifier()).toBe(a);
+    expect(pkg.getESubpackages().map((p) => p.getName())).toEqual(['sub']);
+  });
+
+  it('generates a class with a generic supertype as a subclass', async () => {
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="Component"/>
+      <eClassifiers xsi:type="ecore:EClass" name="Function"><eGenericSuperTypes eClassifier="#//Component"/></eClassifiers>`
+    );
+
+    const files = generate(await loadEcorePackage(path), typescriptTemplateSet, {});
+
+    const content = (name: string) => files.find((f) => f.path.endsWith(name))!.content;
+    expect(content('types/Function.ts')).toContain('export interface Function extends Component');
+    expect(content('impl/FunctionImpl.ts')).toContain('extends ComponentImpl');
+  });
+
+  it("leaves out Ecore's EObject as a generic supertype", async () => {
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="A"><eGenericSuperTypes eClassifier="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"/></eClassifiers>`
+    );
+
+    const pkg = await loadEcorePackage(path);
+
+    expect((pkg.getEClassifier('A') as EClass).getEAllSuperTypes().isEmpty()).toBe(true);
+    expect(() => generate(pkg, typescriptTemplateSet, {})).not.toThrow();
+  });
+
+  it('generates code that compiles for a type parameter bound by a class with type parameters', async () => {
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="Component">
+        <eTypeParameters name="T"><eBounds eClassifier="#//Component"><eTypeArguments eTypeParameter="#//Component/T"/></eBounds></eTypeParameters>
+        <eStructuralFeatures xsi:type="ecore:EReference" name="next"><eGenericType eTypeParameter="#//Component/T"/></eStructuralFeatures>
+        <eStructuralFeatures xsi:type="ecore:EReference" name="all" upperBound="-1"><eGenericType eTypeParameter="#//Component/T"/></eStructuralFeatures>
+        <eOperations name="init">
+          <eGenericType eTypeParameter="#//Component/T"/>
+          <eParameters name="p"><eGenericType eTypeParameter="#//Component/T"/></eParameters>
+        </eOperations>
+      </eClassifiers>`
+    );
+
+    const generated = await generateModule(await loadEcorePackage(path));
+    try {
+      expect(generated.content('types/Component.ts')).toContain('getNext(): Component | undefined;');
+      expect(generated.typeErrors()).toBe('');
+    } finally {
+      await generated.dispose();
+    }
+  });
+
+  it('generates a reference typed by a type parameter as one to EObject', async () => {
+    const path = await write(
+      'a',
+      `<eClassifiers xsi:type="ecore:EClass" name="Box"><eTypeParameters name="T"/>
+        <eStructuralFeatures xsi:type="ecore:EReference" name="content"><eGenericType eTypeParameter="#//Box/T"/></eStructuralFeatures>
+      </eClassifiers>`
+    );
+
+    const files = generate(await loadEcorePackage(path), typescriptTemplateSet, {});
+
+    expect(files.find((f) => f.path.endsWith('types/Box.ts'))!.content).toContain('getContent(): EObject | undefined;');
   });
 });

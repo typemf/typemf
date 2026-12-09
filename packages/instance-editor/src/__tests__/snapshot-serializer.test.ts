@@ -1,4 +1,5 @@
 import {
+  assignFreshIds,
   createInstanceOf,
   DynamicEFactoryImpl,
   EAttributeImpl,
@@ -8,12 +9,14 @@ import {
   EDataTypeImpl,
   EEnumImpl,
   EEnumLiteralImpl,
+  EGenericTypeImpl,
   EcoreFactoryImpl,
   EList,
   EObject,
   EPackageImpl,
   EReference,
   EReferenceImpl,
+  ETypeParameterImpl,
   getProxyURI,
   ResourceSetImpl,
   URI,
@@ -404,6 +407,61 @@ describe('SnapshotSerializer', () => {
   // SnapshotSerializer's trySet() silently swallowed it, so only the first classifier ever made
   // it into the list. This is the host-side proof that opening a .ecore file with more than one
   // classifier shows all of them, not just the first.
+  it('resolves the type of a feature with a generic type (#28)', async () => {
+    const pkg = new EPackageImpl();
+    pkg.setName('boxes');
+    pkg.setNsURI('https://example.com/boxes');
+    pkg.setEFactoryInstance(new DynamicEFactoryImpl());
+    const eClass = (name: string) => {
+      const c = new EClassImpl();
+      c.setName(name);
+      pkg.getEClassifiers().add(c);
+      return c;
+    };
+    const genericType = (init: (g: EGenericTypeImpl) => void) => {
+      const g = new EGenericTypeImpl();
+      init(g);
+      return g;
+    };
+    const item = eClass('Item');
+    const box = eClass('Box');
+    const t = new ETypeParameterImpl();
+    t.setName('T');
+    t.getEBounds().add(genericType((g) => g.setEClassifier(item)));
+    box.getETypeParameters().add(t);
+    const content = new EReferenceImpl();
+    content.setName('content');
+    content.setEGenericType(genericType((g) => g.setETypeParameter(t)));
+    box.getEStructuralFeatures().add(content);
+    const holder = eClass('Holder');
+    const boxes = new EReferenceImpl();
+    boxes.setName('boxes');
+    boxes.setEGenericType(
+      genericType((g) => {
+        g.setEClassifier(box);
+        g.getETypeArguments().add(genericType((a) => a.setEClassifier(item)));
+      })
+    );
+    holder.getEStructuralFeatures().add(boxes);
+    assignFreshIds(pkg);
+
+    const hostIds = new ObjectIdMap();
+    const converter = new FakeHostUriConverter();
+    for (const obj of [pkg, ...pkg.eAllContents()])
+      converter.set(hostIds.idFor(obj), encodeSnapshot(snapshotObject(obj, hostIds)));
+    const webviewResourceSet = new ResourceSetImpl();
+    webviewResourceSet.getUriConverterRegistry().register(converter);
+    registerHostProtocol(webviewResourceSet.getResourceFactoryRegistry(), new WebviewObjectRegistry());
+
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const copy = (await resolveHostObject(webviewResourceSet, ecore.getEClass(), hostIds.idFor(holder))) as EClass;
+
+    const boxCopy = copy.getEStructuralFeature('boxes')!.getEType() as EClass;
+    expect(boxCopy.eIsProxy()).toBe(false);
+    expect(boxCopy.getName()).toBe('Box');
+    expect(boxCopy.getEStructuralFeature('content')!.getEType()!.getName()).toBe('Item');
+  });
+
   it('reconstructs every classifier of an EPackage, not just the first', async () => {
     const ecoreFactory = new EcoreFactoryImpl();
     const pkg = ecoreFactory.createEPackage();

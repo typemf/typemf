@@ -1,6 +1,9 @@
-import { EAttributeImpl, EClassImpl, EOperationImpl, EPackageImpl } from '@typemf/core';
+import { EAttributeImpl } from '../impl/EAttributeImpl.js';
+import { EClassImpl } from '../impl/EClassImpl.js';
+import { EOperationImpl } from '../impl/EOperationImpl.js';
+import { EPackageImpl } from '../impl/EPackageImpl.js';
+import { assignFreshIds } from '../util/assign-ids.js';
 import { describe, expect, it } from 'vitest';
-import { assignFreshIds } from '../id-assignment.js';
 import { buildSampleMetamodel } from './sample-metamodel.js';
 
 describe('assignFreshIds', () => {
@@ -15,12 +18,12 @@ describe('assignFreshIds', () => {
   });
 
   it("continues a subclass's featureIDs after the inherited ones", () => {
-    const { libraryPackage, bookClass, audioBookClass, titleAttr, publishedAttr, narratorAttr } =
+    const { libraryPackage, bookClass, audioBookClass, titleAttr, pageCountAttr, narratorAttr } =
       buildSampleMetamodel();
     assignFreshIds(libraryPackage);
 
     expect(titleAttr.getFeatureID()).toBe(0);
-    expect(publishedAttr.getFeatureID()).toBe(1);
+    expect(pageCountAttr.getFeatureID()).toBe(1);
     // AudioBook's narrator continues after Book's two features.
     expect(narratorAttr.getFeatureID()).toBe(2);
     expect(bookClass.getEStructuralFeatures().size()).toBe(2);
@@ -28,10 +31,10 @@ describe('assignFreshIds', () => {
   });
 
   it('keeps getEAllStructuralFeatures() in inherited-then-own order', () => {
-    const { libraryPackage, audioBookClass, titleAttr, publishedAttr, narratorAttr } = buildSampleMetamodel();
+    const { libraryPackage, audioBookClass, titleAttr, pageCountAttr, narratorAttr } = buildSampleMetamodel();
     assignFreshIds(libraryPackage);
 
-    expect([...audioBookClass.getEAllStructuralFeatures()]).toEqual([titleAttr, publishedAttr, narratorAttr]);
+    expect([...audioBookClass.getEAllStructuralFeatures()]).toEqual([titleAttr, pageCountAttr, narratorAttr]);
   });
 
   it('gives the same result when called twice', () => {
