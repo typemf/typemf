@@ -277,8 +277,18 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
    */
   static init(factory?: EcoreFactory): EcorePackageImpl {
     if (!EcorePackageImpl._instance) {
-      EcorePackageImpl._instance = new EcorePackageImpl();
-      EcorePackageImpl._instance.setEFactoryInstance(factory ?? new EcoreFactoryImpl());
+      // Published before its contents point to other packages, which may in turn read this one.
+      const pkg = new EcorePackageImpl();
+      EcorePackageImpl._instance = pkg;
+      try {
+        pkg.initializePackageContents();
+        // After the opposites: setting the factory also sets its `ePackage`.
+        pkg.setEFactoryInstance(factory ?? new EcoreFactoryImpl());
+      } catch (e) {
+        // A half-built package must not stay published: the next use fails again.
+        EcorePackageImpl._instance = undefined;
+        throw e;
+      }
     } else if (factory) {
       console.warn(
         'EcorePackageImpl.init() called again with a different factory after the singleton already ' +
@@ -1684,12 +1694,9 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this.eBootstrapList(Ids.EPackage.eClassifiers).add(this._EInvocationTargetException);
 
-    // Pass 2: attributes/references, now that every classifier (including
-    // ones referenced as a feature's eType) already exists.
+    // Pass 2: attributes/references, without their types (see initializePackageContents).
     this._EAttribute_iD = new EAttributeImpl();
     this._EAttribute_iD.eBasicSetValue(Ids.ENamedElement.name, 'iD');
-
-    this._EAttribute_iD.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EAttribute_iD.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -1717,8 +1724,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EAttribute_eAttributeType = new EReferenceImpl();
     this._EAttribute_eAttributeType.eBasicSetValue(Ids.ENamedElement.name, 'eAttributeType');
-
-    this._EAttribute_eAttributeType.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
 
     this._EAttribute_eAttributeType.eBasicSetValue(Ids.ETypedElement.lowerBound, 1);
 
@@ -1749,8 +1754,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EAnnotation_source = new EAttributeImpl();
     this._EAnnotation_source.eBasicSetValue(Ids.ENamedElement.name, 'source');
 
-    this._EAnnotation_source.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EAnnotation_source.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EAnnotation_source.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -1777,8 +1780,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EAnnotation_details = new EReferenceImpl();
     this._EAnnotation_details.eBasicSetValue(Ids.ENamedElement.name, 'details');
-
-    this._EAnnotation_details.eBasicSetValue(Ids.ETypedElement.eType, this._EStringToStringMapEntry);
 
     this._EAnnotation_details.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -1811,8 +1812,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EAnnotation_eModelElement = new EReferenceImpl();
     this._EAnnotation_eModelElement.eBasicSetValue(Ids.ENamedElement.name, 'eModelElement');
 
-    this._EAnnotation_eModelElement.eBasicSetValue(Ids.ETypedElement.eType, this._EModelElement);
-
     this._EAnnotation_eModelElement.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EAnnotation_eModelElement.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -1843,8 +1842,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EAnnotation_contents = new EReferenceImpl();
     this._EAnnotation_contents.eBasicSetValue(Ids.ENamedElement.name, 'contents');
-
-    this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
 
     this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -1877,8 +1874,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EAnnotation_references = new EReferenceImpl();
     this._EAnnotation_references.eBasicSetValue(Ids.ENamedElement.name, 'references');
 
-    this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
-
     this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -1908,8 +1903,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_abstract = new EAttributeImpl();
     this._EClass_abstract.eBasicSetValue(Ids.ENamedElement.name, 'abstract');
 
-    this._EClass_abstract.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EClass_abstract.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_abstract.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -1937,8 +1930,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_interface = new EAttributeImpl();
     this._EClass_interface.eBasicSetValue(Ids.ENamedElement.name, 'interface');
 
-    this._EClass_interface.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EClass_interface.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_interface.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -1965,8 +1956,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eSuperTypes = new EReferenceImpl();
     this._EClass_eSuperTypes.eBasicSetValue(Ids.ENamedElement.name, 'eSuperTypes');
-
-    this._EClass_eSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EClass_eSuperTypes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -1996,8 +1985,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eOperations = new EReferenceImpl();
     this._EClass_eOperations.eBasicSetValue(Ids.ENamedElement.name, 'eOperations');
-
-    this._EClass_eOperations.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EClass_eOperations.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2030,8 +2017,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eAllAttributes = new EReferenceImpl();
     this._EClass_eAllAttributes.eBasicSetValue(Ids.ENamedElement.name, 'eAllAttributes');
 
-    this._EClass_eAllAttributes.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
-
     this._EClass_eAllAttributes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eAllAttributes.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2060,8 +2045,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eAllReferences = new EReferenceImpl();
     this._EClass_eAllReferences.eBasicSetValue(Ids.ENamedElement.name, 'eAllReferences');
-
-    this._EClass_eAllReferences.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
 
     this._EClass_eAllReferences.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2092,8 +2075,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eReferences = new EReferenceImpl();
     this._EClass_eReferences.eBasicSetValue(Ids.ENamedElement.name, 'eReferences');
 
-    this._EClass_eReferences.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
-
     this._EClass_eReferences.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eReferences.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2122,8 +2103,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eAttributes = new EReferenceImpl();
     this._EClass_eAttributes.eBasicSetValue(Ids.ENamedElement.name, 'eAttributes');
-
-    this._EClass_eAttributes.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
 
     this._EClass_eAttributes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2154,8 +2133,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eAllContainments = new EReferenceImpl();
     this._EClass_eAllContainments.eBasicSetValue(Ids.ENamedElement.name, 'eAllContainments');
 
-    this._EClass_eAllContainments.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
-
     this._EClass_eAllContainments.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eAllContainments.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2184,8 +2161,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eAllOperations = new EReferenceImpl();
     this._EClass_eAllOperations.eBasicSetValue(Ids.ENamedElement.name, 'eAllOperations');
-
-    this._EClass_eAllOperations.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EClass_eAllOperations.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2216,8 +2191,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eAllStructuralFeatures = new EReferenceImpl();
     this._EClass_eAllStructuralFeatures.eBasicSetValue(Ids.ENamedElement.name, 'eAllStructuralFeatures');
 
-    this._EClass_eAllStructuralFeatures.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EClass_eAllStructuralFeatures.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eAllStructuralFeatures.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2247,8 +2220,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eAllSuperTypes = new EReferenceImpl();
     this._EClass_eAllSuperTypes.eBasicSetValue(Ids.ENamedElement.name, 'eAllSuperTypes');
 
-    this._EClass_eAllSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
-
     this._EClass_eAllSuperTypes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eAllSuperTypes.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2277,8 +2248,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eIDAttribute = new EReferenceImpl();
     this._EClass_eIDAttribute.eBasicSetValue(Ids.ENamedElement.name, 'eIDAttribute');
-
-    this._EClass_eIDAttribute.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
 
     this._EClass_eIDAttribute.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2311,8 +2280,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eStructuralFeatures = new EReferenceImpl();
     this._EClass_eStructuralFeatures.eBasicSetValue(Ids.ENamedElement.name, 'eStructuralFeatures');
 
-    this._EClass_eStructuralFeatures.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EClass_eStructuralFeatures.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eStructuralFeatures.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2343,8 +2310,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClass_eGenericSuperTypes = new EReferenceImpl();
     this._EClass_eGenericSuperTypes.eBasicSetValue(Ids.ENamedElement.name, 'eGenericSuperTypes');
-
-    this._EClass_eGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
 
     this._EClass_eGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2377,8 +2342,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_eAllGenericSuperTypes = new EReferenceImpl();
     this._EClass_eAllGenericSuperTypes.eBasicSetValue(Ids.ENamedElement.name, 'eAllGenericSuperTypes');
 
-    this._EClass_eAllGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
-
     this._EClass_eAllGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_eAllGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2408,8 +2371,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_instanceClassName = new EAttributeImpl();
     this._EClassifier_instanceClassName.eBasicSetValue(Ids.ENamedElement.name, 'instanceClassName');
 
-    this._EClassifier_instanceClassName.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EClassifier_instanceClassName.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_instanceClassName.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2436,8 +2397,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClassifier_instanceClass = new EAttributeImpl();
     this._EClassifier_instanceClass.eBasicSetValue(Ids.ENamedElement.name, 'instanceClass');
-
-    this._EClassifier_instanceClass.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaClass);
 
     this._EClassifier_instanceClass.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2466,8 +2425,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_defaultValue = new EAttributeImpl();
     this._EClassifier_defaultValue.eBasicSetValue(Ids.ENamedElement.name, 'defaultValue');
 
-    this._EClassifier_defaultValue.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EClassifier_defaultValue.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_defaultValue.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2495,8 +2452,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_instanceTypeName = new EAttributeImpl();
     this._EClassifier_instanceTypeName.eBasicSetValue(Ids.ENamedElement.name, 'instanceTypeName');
 
-    this._EClassifier_instanceTypeName.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EClassifier_instanceTypeName.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_instanceTypeName.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2523,8 +2478,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EClassifier_ePackage = new EReferenceImpl();
     this._EClassifier_ePackage.eBasicSetValue(Ids.ENamedElement.name, 'ePackage');
-
-    this._EClassifier_ePackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
 
     this._EClassifier_ePackage.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2555,8 +2508,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_eTypeParameters = new EReferenceImpl();
     this._EClassifier_eTypeParameters.eBasicSetValue(Ids.ENamedElement.name, 'eTypeParameters');
 
-    this._EClassifier_eTypeParameters.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
-
     this._EClassifier_eTypeParameters.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_eTypeParameters.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2586,8 +2537,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EDataType_serializable = new EAttributeImpl();
     this._EDataType_serializable.eBasicSetValue(Ids.ENamedElement.name, 'serializable');
 
-    this._EDataType_serializable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EDataType_serializable.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EDataType_serializable.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2616,8 +2565,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EEnum_eLiterals = new EReferenceImpl();
     this._EEnum_eLiterals.eBasicSetValue(Ids.ENamedElement.name, 'eLiterals');
-
-    this._EEnum_eLiterals.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
 
     this._EEnum_eLiterals.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2650,8 +2597,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnumLiteral_value = new EAttributeImpl();
     this._EEnumLiteral_value.eBasicSetValue(Ids.ENamedElement.name, 'value');
 
-    this._EEnumLiteral_value.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EEnumLiteral_value.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EEnumLiteral_value.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2678,8 +2623,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EEnumLiteral_instance = new EAttributeImpl();
     this._EEnumLiteral_instance.eBasicSetValue(Ids.ENamedElement.name, 'instance');
-
-    this._EEnumLiteral_instance.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumerator);
 
     this._EEnumLiteral_instance.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2708,8 +2651,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnumLiteral_literal = new EAttributeImpl();
     this._EEnumLiteral_literal.eBasicSetValue(Ids.ENamedElement.name, 'literal');
 
-    this._EEnumLiteral_literal.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EEnumLiteral_literal.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EEnumLiteral_literal.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2736,8 +2677,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EEnumLiteral_eEnum = new EReferenceImpl();
     this._EEnumLiteral_eEnum.eBasicSetValue(Ids.ENamedElement.name, 'eEnum');
-
-    this._EEnumLiteral_eEnum.eBasicSetValue(Ids.ETypedElement.eType, this._EEnum);
 
     this._EEnumLiteral_eEnum.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2770,8 +2709,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_ePackage = new EReferenceImpl();
     this._EFactory_ePackage.eBasicSetValue(Ids.ENamedElement.name, 'ePackage');
 
-    this._EFactory_ePackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
-
     this._EFactory_ePackage.eBasicSetValue(Ids.ETypedElement.lowerBound, 1);
 
     this._EFactory_ePackage.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2802,8 +2739,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EModelElement_eAnnotations = new EReferenceImpl();
     this._EModelElement_eAnnotations.eBasicSetValue(Ids.ENamedElement.name, 'eAnnotations');
-
-    this._EModelElement_eAnnotations.eBasicSetValue(Ids.ETypedElement.eType, this._EAnnotation);
 
     this._EModelElement_eAnnotations.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2836,8 +2771,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ENamedElement_name = new EAttributeImpl();
     this._ENamedElement_name.eBasicSetValue(Ids.ENamedElement.name, 'name');
 
-    this._ENamedElement_name.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._ENamedElement_name.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ENamedElement_name.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -2864,8 +2797,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EOperation_eContainingClass = new EReferenceImpl();
     this._EOperation_eContainingClass.eBasicSetValue(Ids.ENamedElement.name, 'eContainingClass');
-
-    this._EOperation_eContainingClass.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EOperation_eContainingClass.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2898,8 +2829,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EOperation_eTypeParameters = new EReferenceImpl();
     this._EOperation_eTypeParameters.eBasicSetValue(Ids.ENamedElement.name, 'eTypeParameters');
 
-    this._EOperation_eTypeParameters.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
-
     this._EOperation_eTypeParameters.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EOperation_eTypeParameters.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2928,8 +2857,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EOperation_eParameters = new EReferenceImpl();
     this._EOperation_eParameters.eBasicSetValue(Ids.ENamedElement.name, 'eParameters');
-
-    this._EOperation_eParameters.eBasicSetValue(Ids.ETypedElement.eType, this._EParameter);
 
     this._EOperation_eParameters.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -2962,8 +2889,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EOperation_eExceptions = new EReferenceImpl();
     this._EOperation_eExceptions.eBasicSetValue(Ids.ENamedElement.name, 'eExceptions');
 
-    this._EOperation_eExceptions.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
-
     this._EOperation_eExceptions.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EOperation_eExceptions.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -2992,8 +2917,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EOperation_eGenericExceptions = new EReferenceImpl();
     this._EOperation_eGenericExceptions.eBasicSetValue(Ids.ENamedElement.name, 'eGenericExceptions');
-
-    this._EOperation_eGenericExceptions.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
 
     this._EOperation_eGenericExceptions.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3026,8 +2949,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_nsURI = new EAttributeImpl();
     this._EPackage_nsURI.eBasicSetValue(Ids.ENamedElement.name, 'nsURI');
 
-    this._EPackage_nsURI.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EPackage_nsURI.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EPackage_nsURI.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3055,8 +2976,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_nsPrefix = new EAttributeImpl();
     this._EPackage_nsPrefix.eBasicSetValue(Ids.ENamedElement.name, 'nsPrefix');
 
-    this._EPackage_nsPrefix.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EPackage_nsPrefix.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EPackage_nsPrefix.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3083,8 +3002,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EPackage_eFactoryInstance = new EReferenceImpl();
     this._EPackage_eFactoryInstance.eBasicSetValue(Ids.ENamedElement.name, 'eFactoryInstance');
-
-    this._EPackage_eFactoryInstance.eBasicSetValue(Ids.ETypedElement.eType, this._EFactory);
 
     this._EPackage_eFactoryInstance.eBasicSetValue(Ids.ETypedElement.lowerBound, 1);
 
@@ -3117,8 +3034,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_eClassifiers = new EReferenceImpl();
     this._EPackage_eClassifiers.eBasicSetValue(Ids.ENamedElement.name, 'eClassifiers');
 
-    this._EPackage_eClassifiers.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
-
     this._EPackage_eClassifiers.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EPackage_eClassifiers.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -3147,8 +3062,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EPackage_eSubpackages = new EReferenceImpl();
     this._EPackage_eSubpackages.eBasicSetValue(Ids.ENamedElement.name, 'eSubpackages');
-
-    this._EPackage_eSubpackages.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
 
     this._EPackage_eSubpackages.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3179,8 +3092,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_eSuperPackage = new EReferenceImpl();
     this._EPackage_eSuperPackage.eBasicSetValue(Ids.ENamedElement.name, 'eSuperPackage');
 
-    this._EPackage_eSuperPackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
-
     this._EPackage_eSuperPackage.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EPackage_eSuperPackage.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3209,8 +3120,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EParameter_eOperation = new EReferenceImpl();
     this._EParameter_eOperation.eBasicSetValue(Ids.ENamedElement.name, 'eOperation');
-
-    this._EParameter_eOperation.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EParameter_eOperation.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3243,8 +3152,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EReference_containment = new EAttributeImpl();
     this._EReference_containment.eBasicSetValue(Ids.ENamedElement.name, 'containment');
 
-    this._EReference_containment.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EReference_containment.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EReference_containment.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3272,8 +3179,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EReference_container = new EAttributeImpl();
     this._EReference_container.eBasicSetValue(Ids.ENamedElement.name, 'container');
 
-    this._EReference_container.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EReference_container.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EReference_container.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3300,8 +3205,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EReference_resolveProxies = new EAttributeImpl();
     this._EReference_resolveProxies.eBasicSetValue(Ids.ENamedElement.name, 'resolveProxies');
-
-    this._EReference_resolveProxies.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EReference_resolveProxies.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3332,8 +3235,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EReference_eOpposite = new EReferenceImpl();
     this._EReference_eOpposite.eBasicSetValue(Ids.ENamedElement.name, 'eOpposite');
 
-    this._EReference_eOpposite.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
-
     this._EReference_eOpposite.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EReference_eOpposite.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3362,8 +3263,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EReference_eReferenceType = new EReferenceImpl();
     this._EReference_eReferenceType.eBasicSetValue(Ids.ENamedElement.name, 'eReferenceType');
-
-    this._EReference_eReferenceType.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EReference_eReferenceType.eBasicSetValue(Ids.ETypedElement.lowerBound, 1);
 
@@ -3394,8 +3293,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EReference_eKeys = new EReferenceImpl();
     this._EReference_eKeys.eBasicSetValue(Ids.ENamedElement.name, 'eKeys');
 
-    this._EReference_eKeys.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
-
     this._EReference_eKeys.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EReference_eKeys.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -3424,8 +3321,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_changeable = new EAttributeImpl();
     this._EStructuralFeature_changeable.eBasicSetValue(Ids.ENamedElement.name, 'changeable');
-
-    this._EStructuralFeature_changeable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EStructuralFeature_changeable.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3459,8 +3354,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStructuralFeature_volatile = new EAttributeImpl();
     this._EStructuralFeature_volatile.eBasicSetValue(Ids.ENamedElement.name, 'volatile');
 
-    this._EStructuralFeature_volatile.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EStructuralFeature_volatile.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EStructuralFeature_volatile.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3487,8 +3380,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_transient = new EAttributeImpl();
     this._EStructuralFeature_transient.eBasicSetValue(Ids.ENamedElement.name, 'transient');
-
-    this._EStructuralFeature_transient.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EStructuralFeature_transient.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3519,8 +3410,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_defaultValueLiteral = new EAttributeImpl();
     this._EStructuralFeature_defaultValueLiteral.eBasicSetValue(Ids.ENamedElement.name, 'defaultValueLiteral');
-
-    this._EStructuralFeature_defaultValueLiteral.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EStructuralFeature_defaultValueLiteral.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3554,8 +3443,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStructuralFeature_defaultValue = new EAttributeImpl();
     this._EStructuralFeature_defaultValue.eBasicSetValue(Ids.ENamedElement.name, 'defaultValue');
 
-    this._EStructuralFeature_defaultValue.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EStructuralFeature_defaultValue.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EStructuralFeature_defaultValue.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3585,8 +3472,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_unsettable = new EAttributeImpl();
     this._EStructuralFeature_unsettable.eBasicSetValue(Ids.ENamedElement.name, 'unsettable');
-
-    this._EStructuralFeature_unsettable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EStructuralFeature_unsettable.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3618,8 +3503,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStructuralFeature_derived = new EAttributeImpl();
     this._EStructuralFeature_derived.eBasicSetValue(Ids.ENamedElement.name, 'derived');
 
-    this._EStructuralFeature_derived.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EStructuralFeature_derived.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EStructuralFeature_derived.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3646,8 +3529,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_eContainingClass = new EReferenceImpl();
     this._EStructuralFeature_eContainingClass.eBasicSetValue(Ids.ENamedElement.name, 'eContainingClass');
-
-    this._EStructuralFeature_eContainingClass.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EStructuralFeature_eContainingClass.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3685,8 +3566,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypedElement_ordered = new EAttributeImpl();
     this._ETypedElement_ordered.eBasicSetValue(Ids.ENamedElement.name, 'ordered');
 
-    this._ETypedElement_ordered.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._ETypedElement_ordered.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ETypedElement_ordered.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3715,8 +3594,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypedElement_unique = new EAttributeImpl();
     this._ETypedElement_unique.eBasicSetValue(Ids.ENamedElement.name, 'unique');
-
-    this._ETypedElement_unique.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._ETypedElement_unique.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3747,8 +3624,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypedElement_lowerBound = new EAttributeImpl();
     this._ETypedElement_lowerBound.eBasicSetValue(Ids.ENamedElement.name, 'lowerBound');
 
-    this._ETypedElement_lowerBound.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._ETypedElement_lowerBound.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ETypedElement_lowerBound.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3775,8 +3650,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypedElement_upperBound = new EAttributeImpl();
     this._ETypedElement_upperBound.eBasicSetValue(Ids.ENamedElement.name, 'upperBound');
-
-    this._ETypedElement_upperBound.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
 
     this._ETypedElement_upperBound.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3807,8 +3680,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypedElement_many = new EAttributeImpl();
     this._ETypedElement_many.eBasicSetValue(Ids.ENamedElement.name, 'many');
 
-    this._ETypedElement_many.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._ETypedElement_many.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ETypedElement_many.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3836,8 +3707,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypedElement_required = new EAttributeImpl();
     this._ETypedElement_required.eBasicSetValue(Ids.ENamedElement.name, 'required');
 
-    this._ETypedElement_required.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._ETypedElement_required.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ETypedElement_required.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3864,8 +3733,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypedElement_eType = new EReferenceImpl();
     this._ETypedElement_eType.eBasicSetValue(Ids.ENamedElement.name, 'eType');
-
-    this._ETypedElement_eType.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
 
     this._ETypedElement_eType.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3895,8 +3762,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypedElement_eGenericType = new EReferenceImpl();
     this._ETypedElement_eGenericType.eBasicSetValue(Ids.ENamedElement.name, 'eGenericType');
-
-    this._ETypedElement_eGenericType.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
 
     this._ETypedElement_eGenericType.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3929,8 +3794,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStringToStringMapEntry_key = new EAttributeImpl();
     this._EStringToStringMapEntry_key.eBasicSetValue(Ids.ENamedElement.name, 'key');
 
-    this._EStringToStringMapEntry_key.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EStringToStringMapEntry_key.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EStringToStringMapEntry_key.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -3960,8 +3823,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStringToStringMapEntry_value = new EAttributeImpl();
     this._EStringToStringMapEntry_value.eBasicSetValue(Ids.ENamedElement.name, 'value');
-
-    this._EStringToStringMapEntry_value.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EStringToStringMapEntry_value.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -3995,8 +3856,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EGenericType_eUpperBound = new EReferenceImpl();
     this._EGenericType_eUpperBound.eBasicSetValue(Ids.ENamedElement.name, 'eUpperBound');
 
-    this._EGenericType_eUpperBound.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
-
     this._EGenericType_eUpperBound.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EGenericType_eUpperBound.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4027,8 +3886,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EGenericType_eTypeArguments = new EReferenceImpl();
     this._EGenericType_eTypeArguments.eBasicSetValue(Ids.ENamedElement.name, 'eTypeArguments');
-
-    this._EGenericType_eTypeArguments.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
 
     this._EGenericType_eTypeArguments.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4061,8 +3918,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EGenericType_eRawType = new EReferenceImpl();
     this._EGenericType_eRawType.eBasicSetValue(Ids.ENamedElement.name, 'eRawType');
 
-    this._EGenericType_eRawType.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
-
     this._EGenericType_eRawType.eBasicSetValue(Ids.ETypedElement.lowerBound, 1);
 
     this._EGenericType_eRawType.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4091,8 +3946,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EGenericType_eLowerBound = new EReferenceImpl();
     this._EGenericType_eLowerBound.eBasicSetValue(Ids.ENamedElement.name, 'eLowerBound');
-
-    this._EGenericType_eLowerBound.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
 
     this._EGenericType_eLowerBound.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4125,8 +3978,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EGenericType_eTypeParameter = new EReferenceImpl();
     this._EGenericType_eTypeParameter.eBasicSetValue(Ids.ENamedElement.name, 'eTypeParameter');
 
-    this._EGenericType_eTypeParameter.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
-
     this._EGenericType_eTypeParameter.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EGenericType_eTypeParameter.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4158,8 +4009,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EGenericType_eClassifier = new EReferenceImpl();
     this._EGenericType_eClassifier.eBasicSetValue(Ids.ENamedElement.name, 'eClassifier');
 
-    this._EGenericType_eClassifier.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
-
     this._EGenericType_eClassifier.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EGenericType_eClassifier.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4189,8 +4038,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypeParameter_eBounds = new EReferenceImpl();
     this._ETypeParameter_eBounds.eBasicSetValue(Ids.ENamedElement.name, 'eBounds');
 
-    this._ETypeParameter_eBounds.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
-
     this._ETypeParameter_eBounds.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._ETypeParameter_eBounds.eBasicSetValue(Ids.ETypedElement.upperBound, -1);
@@ -4219,12 +4066,9 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypeParameter.eBootstrapList(Ids.EClass.eStructuralFeatures).add(this._ETypeParameter_eBounds);
 
-    // Pass 2.5: operations and their parameters, after every classifier and feature exists, since
-    // their types can refer to any of them.
+    // Pass 2.5: operations and their parameters, without their types and exceptions.
     this._EClass_op0 = new EOperationImpl();
     this._EClass_op0.eBasicSetValue(Ids.ENamedElement.name, 'isSuperTypeOf');
-
-    this._EClass_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EClass_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4239,8 +4083,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op0.setOperationID(Ids.EClass.op0);
     this._EClass_op0_p0 = new EParameterImpl();
     this._EClass_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'someClass');
-
-    this._EClass_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EClass_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4259,8 +4101,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op1 = new EOperationImpl();
     this._EClass_op1.eBasicSetValue(Ids.ENamedElement.name, 'getFeatureCount');
 
-    this._EClass_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EClass_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4278,8 +4118,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op2 = new EOperationImpl();
     this._EClass_op2.eBasicSetValue(Ids.ENamedElement.name, 'getEStructuralFeature');
 
-    this._EClass_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EClass_op2.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op2.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4293,8 +4131,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op2.setOperationID(Ids.EClass.op2);
     this._EClass_op2_p0 = new EParameterImpl();
     this._EClass_op2_p0.eBasicSetValue(Ids.ENamedElement.name, 'featureID');
-
-    this._EClass_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
 
     this._EClass_op2_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4313,8 +4149,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op3 = new EOperationImpl();
     this._EClass_op3.eBasicSetValue(Ids.ENamedElement.name, 'getFeatureID');
 
-    this._EClass_op3.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EClass_op3.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op3.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4328,8 +4162,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op3.setOperationID(Ids.EClass.op3);
     this._EClass_op3_p0 = new EParameterImpl();
     this._EClass_op3_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
-
-    this._EClass_op3_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
 
     this._EClass_op3_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4348,8 +4180,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op4 = new EOperationImpl();
     this._EClass_op4.eBasicSetValue(Ids.ENamedElement.name, 'getEStructuralFeature');
 
-    this._EClass_op4.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EClass_op4.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op4.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4363,8 +4193,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op4.setOperationID(Ids.EClass.op4);
     this._EClass_op4_p0 = new EParameterImpl();
     this._EClass_op4_p0.eBasicSetValue(Ids.ENamedElement.name, 'featureName');
-
-    this._EClass_op4_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EClass_op4_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4383,8 +4211,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op5 = new EOperationImpl();
     this._EClass_op5.eBasicSetValue(Ids.ENamedElement.name, 'getOperationCount');
 
-    this._EClass_op5.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EClass_op5.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op5.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4402,8 +4228,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op6 = new EOperationImpl();
     this._EClass_op6.eBasicSetValue(Ids.ENamedElement.name, 'getEOperation');
 
-    this._EClass_op6.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
-
     this._EClass_op6.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op6.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4417,8 +4241,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op6.setOperationID(Ids.EClass.op6);
     this._EClass_op6_p0 = new EParameterImpl();
     this._EClass_op6_p0.eBasicSetValue(Ids.ENamedElement.name, 'operationID');
-
-    this._EClass_op6_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
 
     this._EClass_op6_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4437,8 +4259,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op7 = new EOperationImpl();
     this._EClass_op7.eBasicSetValue(Ids.ENamedElement.name, 'getOperationID');
 
-    this._EClass_op7.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EClass_op7.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op7.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4452,8 +4272,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op7.setOperationID(Ids.EClass.op7);
     this._EClass_op7_p0 = new EParameterImpl();
     this._EClass_op7_p0.eBasicSetValue(Ids.ENamedElement.name, 'operation');
-
-    this._EClass_op7_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EClass_op7_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4472,8 +4290,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op8 = new EOperationImpl();
     this._EClass_op8.eBasicSetValue(Ids.ENamedElement.name, 'getOverride');
 
-    this._EClass_op8.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
-
     this._EClass_op8.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClass_op8.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4487,8 +4303,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClass_op8.setOperationID(Ids.EClass.op8);
     this._EClass_op8_p0 = new EParameterImpl();
     this._EClass_op8_p0.eBasicSetValue(Ids.ENamedElement.name, 'operation');
-
-    this._EClass_op8_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EClass_op8_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4507,8 +4321,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_op0 = new EOperationImpl();
     this._EClassifier_op0.eBasicSetValue(Ids.ENamedElement.name, 'isInstance');
 
-    this._EClassifier_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EClassifier_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4522,8 +4334,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_op0.setOperationID(Ids.EClassifier.op0);
     this._EClassifier_op0_p0 = new EParameterImpl();
     this._EClassifier_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'object');
-
-    this._EClassifier_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
 
     this._EClassifier_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4542,8 +4352,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EClassifier_op1 = new EOperationImpl();
     this._EClassifier_op1.eBasicSetValue(Ids.ENamedElement.name, 'getClassifierID');
 
-    this._EClassifier_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EClassifier_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EClassifier_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4561,8 +4369,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op0 = new EOperationImpl();
     this._EEnum_op0.eBasicSetValue(Ids.ENamedElement.name, 'getEEnumLiteral');
 
-    this._EEnum_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
-
     this._EEnum_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EEnum_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4576,8 +4382,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op0.setOperationID(Ids.EEnum.op0);
     this._EEnum_op0_p0 = new EParameterImpl();
     this._EEnum_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'name');
-
-    this._EEnum_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EEnum_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4596,8 +4400,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op1 = new EOperationImpl();
     this._EEnum_op1.eBasicSetValue(Ids.ENamedElement.name, 'getEEnumLiteral');
 
-    this._EEnum_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
-
     this._EEnum_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EEnum_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4611,8 +4413,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op1.setOperationID(Ids.EEnum.op1);
     this._EEnum_op1_p0 = new EParameterImpl();
     this._EEnum_op1_p0.eBasicSetValue(Ids.ENamedElement.name, 'value');
-
-    this._EEnum_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
 
     this._EEnum_op1_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4631,8 +4431,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op2 = new EOperationImpl();
     this._EEnum_op2.eBasicSetValue(Ids.ENamedElement.name, 'getEEnumLiteralByLiteral');
 
-    this._EEnum_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
-
     this._EEnum_op2.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EEnum_op2.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4646,8 +4444,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EEnum_op2.setOperationID(Ids.EEnum.op2);
     this._EEnum_op2_p0 = new EParameterImpl();
     this._EEnum_op2_p0.eBasicSetValue(Ids.ENamedElement.name, 'literal');
-
-    this._EEnum_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EEnum_op2_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4666,8 +4462,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op0 = new EOperationImpl();
     this._EFactory_op0.eBasicSetValue(Ids.ENamedElement.name, 'create');
 
-    this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
-
     this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4681,8 +4475,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op0.setOperationID(Ids.EFactory.op0);
     this._EFactory_op0_p0 = new EParameterImpl();
     this._EFactory_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'eClass');
-
-    this._EFactory_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
 
     this._EFactory_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4701,8 +4493,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op1 = new EOperationImpl();
     this._EFactory_op1.eBasicSetValue(Ids.ENamedElement.name, 'createFromString');
 
-    this._EFactory_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EFactory_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EFactory_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4716,8 +4506,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op1.setOperationID(Ids.EFactory.op1);
     this._EFactory_op1_p0 = new EParameterImpl();
     this._EFactory_op1_p0.eBasicSetValue(Ids.ENamedElement.name, 'eDataType');
-
-    this._EFactory_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
 
     this._EFactory_op1_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4733,8 +4521,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EFactory_op1_p1 = new EParameterImpl();
     this._EFactory_op1_p1.eBasicSetValue(Ids.ENamedElement.name, 'literalValue');
-
-    this._EFactory_op1_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EFactory_op1_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4753,8 +4539,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op2 = new EOperationImpl();
     this._EFactory_op2.eBasicSetValue(Ids.ENamedElement.name, 'convertToString');
 
-    this._EFactory_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
-
     this._EFactory_op2.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EFactory_op2.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4768,8 +4552,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EFactory_op2.setOperationID(Ids.EFactory.op2);
     this._EFactory_op2_p0 = new EParameterImpl();
     this._EFactory_op2_p0.eBasicSetValue(Ids.ENamedElement.name, 'eDataType');
-
-    this._EFactory_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
 
     this._EFactory_op2_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4785,8 +4567,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EFactory_op2_p1 = new EParameterImpl();
     this._EFactory_op2_p1.eBasicSetValue(Ids.ENamedElement.name, 'instanceValue');
-
-    this._EFactory_op2_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
 
     this._EFactory_op2_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4805,8 +4585,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EModelElement_op0 = new EOperationImpl();
     this._EModelElement_op0.eBasicSetValue(Ids.ENamedElement.name, 'getEAnnotation');
 
-    this._EModelElement_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EAnnotation);
-
     this._EModelElement_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EModelElement_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4820,8 +4598,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EModelElement_op0.setOperationID(Ids.EModelElement.op0);
     this._EModelElement_op0_p0 = new EParameterImpl();
     this._EModelElement_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'source');
-
-    this._EModelElement_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EModelElement_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4840,8 +4616,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op0 = new EOperationImpl();
     this._EObject_op0.eBasicSetValue(Ids.ENamedElement.name, 'eClass');
 
-    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
-
     this._EObject_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4858,8 +4632,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op1 = new EOperationImpl();
     this._EObject_op1.eBasicSetValue(Ids.ENamedElement.name, 'eIsProxy');
-
-    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EObject_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4878,8 +4650,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op2 = new EOperationImpl();
     this._EObject_op2.eBasicSetValue(Ids.ENamedElement.name, 'eResource');
 
-    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EResource);
-
     this._EObject_op2.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op2.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4896,8 +4666,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op3 = new EOperationImpl();
     this._EObject_op3.eBasicSetValue(Ids.ENamedElement.name, 'eContainer');
-
-    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
 
     this._EObject_op3.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4916,8 +4684,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op4 = new EOperationImpl();
     this._EObject_op4.eBasicSetValue(Ids.ENamedElement.name, 'eContainingFeature');
 
-    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EObject_op4.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op4.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4934,8 +4700,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op5 = new EOperationImpl();
     this._EObject_op5.eBasicSetValue(Ids.ENamedElement.name, 'eContainmentFeature');
-
-    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
 
     this._EObject_op5.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4954,8 +4718,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op6 = new EOperationImpl();
     this._EObject_op6.eBasicSetValue(Ids.ENamedElement.name, 'eContents');
 
-    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
-
     this._EObject_op6.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op6.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -4972,8 +4734,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op7 = new EOperationImpl();
     this._EObject_op7.eBasicSetValue(Ids.ENamedElement.name, 'eAllContents');
-
-    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.eType, this._ETreeIterator);
 
     this._EObject_op7.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -4992,8 +4752,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op8 = new EOperationImpl();
     this._EObject_op8.eBasicSetValue(Ids.ENamedElement.name, 'eCrossReferences');
 
-    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
-
     this._EObject_op8.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op8.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5011,8 +4769,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op9 = new EOperationImpl();
     this._EObject_op9.eBasicSetValue(Ids.ENamedElement.name, 'eGet');
 
-    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EObject_op9.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op9.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5026,8 +4782,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op9.setOperationID(Ids.EObject.op9);
     this._EObject_op9_p0 = new EParameterImpl();
     this._EObject_op9_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
-
-    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
 
     this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5046,8 +4800,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op10 = new EOperationImpl();
     this._EObject_op10.eBasicSetValue(Ids.ENamedElement.name, 'eGet');
 
-    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EObject_op10.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op10.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5061,8 +4813,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op10.setOperationID(Ids.EObject.op10);
     this._EObject_op10_p0 = new EParameterImpl();
     this._EObject_op10_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
-
-    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
 
     this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5078,8 +4828,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op10_p1 = new EParameterImpl();
     this._EObject_op10_p1.eBasicSetValue(Ids.ENamedElement.name, 'resolve');
-
-    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
 
     this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5112,8 +4860,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op11_p0 = new EParameterImpl();
     this._EObject_op11_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
 
-    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5128,8 +4874,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op11_p1 = new EParameterImpl();
     this._EObject_op11_p1.eBasicSetValue(Ids.ENamedElement.name, 'newValue');
-
-    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
 
     this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5148,8 +4892,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op12 = new EOperationImpl();
     this._EObject_op12.eBasicSetValue(Ids.ENamedElement.name, 'eIsSet');
 
-    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EObject_op12.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op12.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5163,8 +4905,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op12.setOperationID(Ids.EObject.op12);
     this._EObject_op12_p0 = new EParameterImpl();
     this._EObject_op12_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
-
-    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
 
     this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5197,8 +4937,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op13_p0 = new EParameterImpl();
     this._EObject_op13_p0.eBasicSetValue(Ids.ENamedElement.name, 'feature');
 
-    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
-
     this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5216,8 +4954,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op14 = new EOperationImpl();
     this._EObject_op14.eBasicSetValue(Ids.ENamedElement.name, 'eInvoke');
 
-    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
-
     this._EObject_op14.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op14.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5231,8 +4967,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op14.setOperationID(Ids.EObject.op14);
     this._EObject_op14_p0 = new EParameterImpl();
     this._EObject_op14_p0.eBasicSetValue(Ids.ENamedElement.name, 'operation');
-
-    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5249,8 +4983,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EObject_op14_p1 = new EParameterImpl();
     this._EObject_op14_p1.eBasicSetValue(Ids.ENamedElement.name, 'arguments');
 
-    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
-
     this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5263,14 +4995,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EObject_op14.eBootstrapList(Ids.EOperation.eParameters).add(this._EObject_op14_p1);
 
-    this._EObject_op14.eBootstrapList(Ids.EOperation.eExceptions).add(this._EInvocationTargetException);
-
     this._EObject.eBootstrapList(Ids.EClass.eOperations).add(this._EObject_op14);
 
     this._EOperation_op0 = new EOperationImpl();
     this._EOperation_op0.eBasicSetValue(Ids.ENamedElement.name, 'getOperationID');
-
-    this._EOperation_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
 
     this._EOperation_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5289,8 +5017,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EOperation_op1 = new EOperationImpl();
     this._EOperation_op1.eBasicSetValue(Ids.ENamedElement.name, 'isOverrideOf');
 
-    this._EOperation_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
-
     this._EOperation_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EOperation_op1.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5304,8 +5030,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EOperation_op1.setOperationID(Ids.EOperation.op1);
     this._EOperation_op1_p0 = new EParameterImpl();
     this._EOperation_op1_p0.eBasicSetValue(Ids.ENamedElement.name, 'someOperation');
-
-    this._EOperation_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
 
     this._EOperation_op1_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5324,8 +5048,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_op0 = new EOperationImpl();
     this._EPackage_op0.eBasicSetValue(Ids.ENamedElement.name, 'getEClassifier');
 
-    this._EPackage_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
-
     this._EPackage_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EPackage_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5339,8 +5061,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EPackage_op0.setOperationID(Ids.EPackage.op0);
     this._EPackage_op0_p0 = new EParameterImpl();
     this._EPackage_op0_p0.eBasicSetValue(Ids.ENamedElement.name, 'name');
-
-    this._EPackage_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
 
     this._EPackage_op0_p0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5359,8 +5079,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._EStructuralFeature_op0 = new EOperationImpl();
     this._EStructuralFeature_op0.eBasicSetValue(Ids.ENamedElement.name, 'getFeatureID');
 
-    this._EStructuralFeature_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
-
     this._EStructuralFeature_op0.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
     this._EStructuralFeature_op0.eBasicSetValue(Ids.ETypedElement.upperBound, 1);
@@ -5377,8 +5095,6 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._EStructuralFeature_op1 = new EOperationImpl();
     this._EStructuralFeature_op1.eBasicSetValue(Ids.ENamedElement.name, 'getContainerClass');
-
-    this._EStructuralFeature_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaClass);
 
     this._EStructuralFeature_op1.eBasicSetValue(Ids.ETypedElement.lowerBound, 0);
 
@@ -5501,8 +5217,309 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
     this._ETypeParameter.eBasicSetValue(Ids.EClassifier.ePackage, this);
 
     this._EInvocationTargetException.eBasicSetValue(Ids.EClassifier.ePackage, this);
+  }
 
-    // Pass 4: supertypes.
+  /**
+   * Sets what may point to another package, as EMF's `initializePackageContents()`: the types,
+   * exceptions, supertypes, opposites and keys, then the package's name, nsURI and nsPrefix.
+   * `init()` calls it once the package is published, so that a package this one needs can in turn
+   * read this one when the files refer to each other.
+   */
+  private initializePackageContents(): void {
+    // Types of features, operations and parameters, and the exceptions of operations.
+    this._EAttribute_iD.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EAttribute_eAttributeType.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
+
+    this._EAnnotation_source.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EAnnotation_details.eBasicSetValue(Ids.ETypedElement.eType, this._EStringToStringMapEntry);
+
+    this._EAnnotation_eModelElement.eBasicSetValue(Ids.ETypedElement.eType, this._EModelElement);
+
+    this._EAnnotation_contents.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
+    this._EAnnotation_references.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
+    this._EClass_abstract.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EClass_interface.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EClass_eSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EClass_eOperations.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClass_eAllAttributes.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
+
+    this._EClass_eAllReferences.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EClass_eReferences.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EClass_eAttributes.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
+
+    this._EClass_eAllContainments.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EClass_eAllOperations.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClass_eAllStructuralFeatures.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EClass_eAllSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EClass_eIDAttribute.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
+
+    this._EClass_eStructuralFeatures.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EClass_eGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EClass_eAllGenericSuperTypes.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EClassifier_instanceClassName.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EClassifier_instanceClass.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaClass);
+
+    this._EClassifier_defaultValue.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EClassifier_instanceTypeName.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EClassifier_ePackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
+
+    this._EClassifier_eTypeParameters.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
+
+    this._EDataType_serializable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EEnum_eLiterals.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
+
+    this._EEnumLiteral_value.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EEnumLiteral_instance.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumerator);
+
+    this._EEnumLiteral_literal.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EEnumLiteral_eEnum.eBasicSetValue(Ids.ETypedElement.eType, this._EEnum);
+
+    this._EFactory_ePackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
+
+    this._EModelElement_eAnnotations.eBasicSetValue(Ids.ETypedElement.eType, this._EAnnotation);
+
+    this._ENamedElement_name.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EOperation_eContainingClass.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EOperation_eTypeParameters.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
+
+    this._EOperation_eParameters.eBasicSetValue(Ids.ETypedElement.eType, this._EParameter);
+
+    this._EOperation_eExceptions.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._EOperation_eGenericExceptions.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EPackage_nsURI.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EPackage_nsPrefix.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EPackage_eFactoryInstance.eBasicSetValue(Ids.ETypedElement.eType, this._EFactory);
+
+    this._EPackage_eClassifiers.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._EPackage_eSubpackages.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
+
+    this._EPackage_eSuperPackage.eBasicSetValue(Ids.ETypedElement.eType, this._EPackage);
+
+    this._EParameter_eOperation.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EReference_containment.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EReference_container.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EReference_resolveProxies.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EReference_eOpposite.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EReference_eReferenceType.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EReference_eKeys.eBasicSetValue(Ids.ETypedElement.eType, this._EAttribute);
+
+    this._EStructuralFeature_changeable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EStructuralFeature_volatile.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EStructuralFeature_transient.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EStructuralFeature_defaultValueLiteral.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EStructuralFeature_defaultValue.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EStructuralFeature_unsettable.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EStructuralFeature_derived.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EStructuralFeature_eContainingClass.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._ETypedElement_ordered.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._ETypedElement_unique.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._ETypedElement_lowerBound.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._ETypedElement_upperBound.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._ETypedElement_many.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._ETypedElement_required.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._ETypedElement_eType.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._ETypedElement_eGenericType.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EStringToStringMapEntry_key.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EStringToStringMapEntry_value.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EGenericType_eUpperBound.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EGenericType_eTypeArguments.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EGenericType_eRawType.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._EGenericType_eLowerBound.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EGenericType_eTypeParameter.eBasicSetValue(Ids.ETypedElement.eType, this._ETypeParameter);
+
+    this._EGenericType_eClassifier.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._ETypeParameter_eBounds.eBasicSetValue(Ids.ETypedElement.eType, this._EGenericType);
+
+    this._EClass_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EClass_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EClass_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EClass_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op3.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op3_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EClass_op4.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EClass_op4_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EClass_op5.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op6.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClass_op6_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op7.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EClass_op7_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClass_op8.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClass_op8_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EClassifier_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EClassifier_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EClassifier_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EEnum_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
+
+    this._EEnum_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EEnum_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
+
+    this._EEnum_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EEnum_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EEnumLiteral);
+
+    this._EEnum_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EFactory_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
+    this._EFactory_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EFactory_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EFactory_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
+
+    this._EFactory_op1_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EFactory_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EFactory_op2_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EDataType);
+
+    this._EFactory_op2_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EModelElement_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EAnnotation);
+
+    this._EModelElement_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EObject_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EClass);
+
+    this._EObject_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op2.eBasicSetValue(Ids.ETypedElement.eType, this._EResource);
+
+    this._EObject_op3.eBasicSetValue(Ids.ETypedElement.eType, this._EObject);
+
+    this._EObject_op4.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op5.eBasicSetValue(Ids.ETypedElement.eType, this._EReference);
+
+    this._EObject_op6.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op7.eBasicSetValue(Ids.ETypedElement.eType, this._ETreeIterator);
+
+    this._EObject_op8.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op9.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op9_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op10.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op10_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op10_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op11_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op11_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op12.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EObject_op12_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op13_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EStructuralFeature);
+
+    this._EObject_op14.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaObject);
+
+    this._EObject_op14_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EObject_op14_p1.eBasicSetValue(Ids.ETypedElement.eType, this._EEList);
+
+    this._EObject_op14.eBootstrapList(Ids.EOperation.eExceptions).add(this._EInvocationTargetException);
+
+    this._EOperation_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EOperation_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EBoolean);
+
+    this._EOperation_op1_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EOperation);
+
+    this._EPackage_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EClassifier);
+
+    this._EPackage_op0_p0.eBasicSetValue(Ids.ETypedElement.eType, this._EString);
+
+    this._EStructuralFeature_op0.eBasicSetValue(Ids.ETypedElement.eType, this._EInt);
+
+    this._EStructuralFeature_op1.eBasicSetValue(Ids.ETypedElement.eType, this._EJavaClass);
+
+    // Supertypes.
     this._EAttribute.eBootstrapList(Ids.EClass.eSuperTypes).add(this._EStructuralFeature);
 
     this._EAnnotation.eBootstrapList(Ids.EClass.eSuperTypes).add(this._EModelElement);
@@ -5535,8 +5552,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
     this._ETypeParameter.eBootstrapList(Ids.EClass.eSuperTypes).add(this._ENamedElement);
 
-    // Pass 4b: opposites and keys. Set after all bootstrap adds, so those adds don't trigger inverse
-    // updates. Opposites and keys in another package are not emitted.
+    // Opposites and keys, also those in another package. Set after all bootstrap adds, so those adds
+    // don't trigger inverse updates.
     this._EAnnotation_eModelElement.eBasicSetValue(Ids.EReference.eOpposite, this._EModelElement_eAnnotations);
 
     this._EClass_eOperations.eBasicSetValue(Ids.EReference.eOpposite, this._EOperation_eContainingClass);
@@ -5575,8 +5592,8 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       this._EClass_eStructuralFeatures
     );
 
-    // Pass 5: the package's own name, nsURI, nsPrefix and annotations, last: the setters used here
-    // need the features built above.
+    // The package's own name, nsURI, nsPrefix and annotations, last. EMF sets the name, nsURI and
+    // nsPrefix first, but in Ecore itself the setters used here need the supertypes set above.
     this.setName('ecore');
     this.setNsURI('http://www.eclipse.org/emf/2002/Ecore');
     this.setNsPrefix('ecore');

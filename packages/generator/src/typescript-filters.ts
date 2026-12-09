@@ -450,6 +450,20 @@ export function findUnregisteredGenericSuperTypes(pkg: EPackage): string[] {
  * on that package's PackageImpl singleton, whose import it registers.
  */
 export function otherPackageClassifierExpr(classifier: EClassifier): string {
+  return `${otherPackageInstance(classifier)}.${classifierAccessor(classifier)}()`;
+}
+
+/**
+ * The expression for a feature of another package in the generated package class, such as the
+ * opposite or a key of a reference: the accessor on that package's PackageImpl singleton, whose
+ * import it registers.
+ */
+export function otherPackageFeatureExpr(feature: EStructuralFeature): string {
+  return `${otherPackageInstance(feature.getEContainingClass()!)}.${featureAccessor(feature)}()`;
+}
+
+/** `<X>PackageImpl.eINSTANCE` of the package of `classifier`, whose import it registers. */
+function otherPackageInstance(classifier: EClassifier): string {
   const pkg = classifier.getEPackage()!;
   const implName = isEcoreClassifier(classifier) ? 'EcorePackageImpl' : `${packageClassName(pkg)}Impl`;
   if (isEcoreClassifier(classifier)) importCollector.add({ name: implName, location: 'impl', foundational: true });
@@ -460,7 +474,7 @@ export function otherPackageClassifierExpr(classifier: EClassifier): string {
       foundational: false,
       from: otherPackageImport(pkg, 'impl', implName),
     });
-  return `${implName}.eINSTANCE.${classifierAccessor(classifier)}()`;
+  return `${implName}.eINSTANCE`;
 }
 
 export interface ResolvedDataTypeText {
