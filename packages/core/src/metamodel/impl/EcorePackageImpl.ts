@@ -272,8 +272,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
 
   /**
    * Constructs the package, if that hasn't happened yet, and returns it. To use your own factory
-   * (e.g. one returning subclasses), call this with it before anything reads `eINSTANCE`; a
-   * factory passed after construction is ignored with a warning.
+   * (e.g. one returning subclasses), call this with it before anything reads `eINSTANCE`.
+   *
+   * @throws Error if `factory` is another factory than the one of the package already built;
+   * replace that with `setEFactoryInstance()`.
    */
   static init(factory?: EcoreFactory): EcorePackageImpl {
     if (!EcorePackageImpl._instance) {
@@ -289,10 +291,10 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
         EcorePackageImpl._instance = undefined;
         throw e;
       }
-    } else if (factory) {
-      console.warn(
-        'EcorePackageImpl.init() called again with a different factory after the singleton already ' +
-          'existed - ignoring the new factory and keeping the existing one.'
+    } else if (factory && factory !== EcorePackageImpl._instance.getEFactoryInstance()) {
+      throw new Error(
+        'EcorePackageImpl.init() got another factory after the package was built. Pass it before anything ' +
+          'reads EcorePackageImpl.eINSTANCE, or replace the factory with setEFactoryInstance().'
       );
     }
     return EcorePackageImpl._instance;
@@ -1038,7 +1040,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EList');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EList.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EEList.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);
@@ -1084,7 +1086,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EEnumerator');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EEnumerator.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EEnumerator.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);
@@ -1294,7 +1296,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/TypeScriptClass');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/TypeScriptClass.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EJavaClass.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);
@@ -1433,7 +1435,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EMap');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, './types/EMap.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EMap.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);
@@ -1479,7 +1481,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, '../resource/Resource');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, '../resource/Resource.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EResource.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);
@@ -1525,7 +1527,7 @@ export class EcorePackageImpl extends EPackageImpl implements EcorePackage {
       {
         const entry = new EStringToStringMapEntryImpl();
         entry.eBasicSetValue(Ids.EStringToStringMapEntry.key, 'internal-from');
-        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, '../resource/ResourceSet');
+        entry.eBasicSetValue(Ids.EStringToStringMapEntry.value, '../resource/ResourceSet.js');
         annotation.eBootstrapList(Ids.EAnnotation.details).add(entry);
       }
       this._EResourceSet.eBootstrapList(Ids.EModelElement.eAnnotations).add(annotation);

@@ -178,8 +178,10 @@ These names stop the generation with a message:
 
 All files are regenerated on every run; don't edit them. To customize a class, subclass its
 `Impl` class and pass a factory that creates your subclass to `LibraryPackageImpl.init(factory)`,
-before anything accesses `LibraryPackageImpl.eINSTANCE`. When packages refer to each other, using
-one of them builds the others too, so pass the factory before using any of them.
+before anything accesses `LibraryPackageImpl.eINSTANCE`. Once the package is built, `init()` with
+another factory throws; replace the factory with `setEFactoryInstance()` instead. When packages
+refer to each other, the first one used builds the others with their own factories, so only the
+first `init(factory)` takes a custom factory; set those of the others with `setEFactoryInstance()`.
 
 ## Annotations
 

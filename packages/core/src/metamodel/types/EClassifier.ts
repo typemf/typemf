@@ -2,7 +2,7 @@ import { EList } from './EList.js';
 import { ENamedElement } from './ENamedElement.js';
 import { EPackage } from './EPackage.js';
 import { ETypeParameter } from './ETypeParameter.js';
-import { TypeScriptClass } from './TypeScriptClass';
+import { TypeScriptClass } from './TypeScriptClass.js';
 
 /** A type that typed elements refer to: a class or a data type. */
 export interface EClassifier extends ENamedElement {

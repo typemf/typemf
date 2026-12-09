@@ -19,10 +19,10 @@ export function createProxy(eClass: EClass, uri: URI): EObject {
   try {
     obj = factory ? factory.create(eClass) : new DynamicEObjectImpl(eClass);
   } catch {
-    // The declared type is abstract or an interface (every factory's create() rejects those) -
-    // a plain dynamic shell still answers eClass()/eGet()/eIsProxy() correctly for reflective
-    // code; only bean-style methods specific to a concrete generated class are unavailable until
-    // this proxy actually resolves to one.
+    // The factory cannot create the declared type, e.g. an abstract class or an interface without
+    // a case in a generated factory - a plain dynamic shell still answers eClass()/eGet()/
+    // eIsProxy() correctly for reflective code; only bean-style methods specific to a concrete
+    // generated class are unavailable until this proxy actually resolves to one.
     obj = new DynamicEObjectImpl(eClass);
   }
   (obj as EObjectImpl).eSetProxy(true);

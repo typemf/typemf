@@ -7,10 +7,10 @@ import { EList } from '../types/EList.js';
 import { EPackage } from '../types/EPackage.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { ETypeParameter } from '../types/ETypeParameter.js';
-import { EEnum } from '../types/EEnum';
-import { EObject } from '../types/EObject';
-import { TypeScriptClass } from '../types/TypeScriptClass';
-import { EObjectImpl } from './EObjectImpl';
+import { EEnum } from '../types/EEnum.js';
+import { EObject } from '../types/EObject.js';
+import { TypeScriptClass } from '../types/TypeScriptClass.js';
+import { EObjectImpl } from './EObjectImpl.js';
 import { getEcoreDataType } from './metamodel-helpers.js';
 
 /** A type that typed elements refer to: a class or a data type. */

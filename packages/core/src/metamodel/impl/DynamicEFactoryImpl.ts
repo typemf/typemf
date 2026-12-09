@@ -8,10 +8,15 @@ import { EFactoryImpl } from './EFactoryImpl.js';
  * Set it on a package loaded from a `.ecore` file with `setEFactoryInstance()`.
  */
 export class DynamicEFactoryImpl extends EFactoryImpl {
-  /** @throws Error if `eClass` is abstract or an interface. */
+  /**
+   * Creates a dynamic instance of `eClass`, of any package. As EMF's reflective factory, it creates
+   * an interface that is not abstract.
+   *
+   * @throws Error if `eClass` is abstract.
+   */
   create(eClass: EClass): EObject {
-    if (eClass.isAbstract() || eClass.isInterface()) {
-      throw new Error(`Cannot instantiate '${eClass.getName()}': it is abstract or an interface.`);
+    if (eClass.isAbstract()) {
+      throw new Error(`Cannot create an instance of '${eClass.getName()}': it is abstract.`);
     }
     return new DynamicEObjectImpl(eClass);
   }

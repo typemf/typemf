@@ -120,7 +120,7 @@ export class EcoreFactoryImpl extends EFactoryImpl implements EcoreFactory {
       case Ids.EObject.self:
         return this.createEObject();
       default:
-        return super.create(eClass);
+        throw new Error(`The class '${eClass.getName()}' is not a valid classifier.`);
     }
   }
 }
