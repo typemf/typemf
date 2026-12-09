@@ -127,6 +127,10 @@ export interface {{ pkgClass }} extends {{ useImport("EPackage", "types", {found
 {% macro classifierExpr(c) -%}
 {%- if c.getEPackage() == package -%}this.{{ packageField(c) }}{%- else -%}{{ otherPackageClassifierExpr(c) }}{%- endif -%}
 {%- endmacro %}
+{#- The expression for feature `f`: its field for a feature of this package, its package's accessor otherwise. #}
+{% macro featureExpr(f) -%}
+{%- if f.getEContainingClass().getEPackage() == package -%}this.{{ packageField(f) }}{%- else -%}{{ otherPackageFeatureExpr(f) }}{%- endif -%}
+{%- endmacro %}
 {% macro bootstrapSet(targetExpr, beanSetterName, idsExpr, valueExpr) %}
 {% if options['generate-ecore'] %}
 {{ targetExpr }}.eBasicSetValue({{ idsExpr }}, {{ valueExpr }});
@@ -227,8 +231,18 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
    */
   static init(factory?: {{ factoryClassName(package) }}): {{ pkgClass }}Impl {
     if (!{{ pkgClass }}Impl._instance) {
-      {{ pkgClass }}Impl._instance = new {{ pkgClass }}Impl();
-      {{ pkgClass }}Impl._instance.setEFactoryInstance(factory ?? new {{ factoryClassName(package) }}Impl());
+      // Published before its contents point to other packages, which may in turn read this one.
+      const pkg = new {{ pkgClass }}Impl();
+      {{ pkgClass }}Impl._instance = pkg;
+      try {
+        pkg.initializePackageContents();
+        // After the opposites: setting the factory also sets its `ePackage`.
+        pkg.setEFactoryInstance(factory ?? new {{ factoryClassName(package) }}Impl());
+      } catch (e) {
+        // A half-built package must not stay published: the next use fails again.
+        {{ pkgClass }}Impl._instance = undefined;
+        throw e;
+      }
     } else if (factory) {
       console.warn(
         '{{ pkgClass }}Impl.init() called again with a different factory after the singleton already ' +
@@ -306,16 +320,12 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% endif %}
 {% endfor %}
 
-    // Pass 2: attributes/references, now that every classifier (including
-    // ones referenced as a feature's eType) already exists.
+    // Pass 2: attributes/references, without their types (see initializePackageContents).
 {% for classifier in eClassesOf(package) %}
 {% for feature in classifier.getEStructuralFeatures() %}
     this.{{ packageField(feature) }} = new {{ "EReferenceImpl" if isEReference(feature) else "EAttributeImpl" }}();
 {% set fieldExpr = "this." + packageField(feature) %}
 {{ bootstrapSet(fieldExpr, "setName", "Ids.ENamedElement.name", jsString(feature.getName())) }}
-{% if feature.getEType() %}
-{{ bootstrapSet(fieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(feature.getEType())) }}
-{% endif %}
 {{ bootstrapSet(fieldExpr, "setLowerBound", "Ids.ETypedElement.lowerBound", feature.getLowerBound()) }}
 {{ bootstrapSet(fieldExpr, "setUpperBound", "Ids.ETypedElement.upperBound", feature.getUpperBound()) }}
 {#- The rest of a feature's own boolean flags - derived/transient/volatile/unsettable/changeable
@@ -363,17 +373,13 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% endfor %}
 {% endfor %}
 
-    // Pass 2.5: operations and their parameters, after every classifier and feature exists, since
-    // their types can refer to any of them.
+    // Pass 2.5: operations and their parameters, without their types and exceptions.
 {% for classifier in metadataEClassesOf(package) %}
 {% for op in classifier.getEOperations() %}
 {% set opIndex = loop.index0 %}
 {% set opFieldExpr = "this." + packageField(op) %}
     {{ opFieldExpr }} = new EOperationImpl();
 {{ bootstrapSet(opFieldExpr, "setName", "Ids.ENamedElement.name", jsString(op.getName())) }}
-{% if op.getEType() %}
-{{ bootstrapSet(opFieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(op.getEType())) }}
-{% endif %}
 {#- Always written, as the feature flags in pass 2 and EMF's initEOperation. #}
 {{ bootstrapSet(opFieldExpr, "setLowerBound", "Ids.ETypedElement.lowerBound", op.getLowerBound()) }}
 {{ bootstrapSet(opFieldExpr, "setUpperBound", "Ids.ETypedElement.upperBound", op.getUpperBound()) }}
@@ -385,18 +391,12 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% set paramFieldExpr = "this." + packageField(param) %}
     {{ paramFieldExpr }} = new EParameterImpl();
 {{ bootstrapSet(paramFieldExpr, "setName", "Ids.ENamedElement.name", jsString(param.getName())) }}
-{% if param.getEType() %}
-{{ bootstrapSet(paramFieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(param.getEType())) }}
-{% endif %}
 {{ bootstrapSet(paramFieldExpr, "setLowerBound", "Ids.ETypedElement.lowerBound", param.getLowerBound()) }}
 {{ bootstrapSet(paramFieldExpr, "setUpperBound", "Ids.ETypedElement.upperBound", param.getUpperBound()) }}
 {{ bootstrapSet(paramFieldExpr, "setOrdered", "Ids.ETypedElement.ordered", param.isOrdered()) }}
 {{ bootstrapSet(paramFieldExpr, "setUnique", "Ids.ETypedElement.unique", param.isUnique()) }}
 {{ bootstrapSet(paramFieldExpr, "setEOperation", "Ids.EParameter.eOperation", opFieldExpr) }}
 {{ bootstrapAdd(opFieldExpr, "getEParameters", "Ids.EOperation.eParameters", paramFieldExpr) }}
-{% endfor %}
-{% for exception in op.getEExceptions() %}
-{{ bootstrapAdd(opFieldExpr, "getEExceptions", "Ids.EOperation.eExceptions", classifierExpr(exception)) }}
 {% endfor %}
 {{ emitAnnotations(opFieldExpr, op) }}
 {{ bootstrapAdd("this." + packageField(classifier), "getEOperations", "Ids.EClass.eOperations", opFieldExpr) }}
@@ -408,35 +408,67 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% for classifier in package.getEClassifiers() %}
 {{ bootstrapSet("this." + packageField(classifier), "setEPackage", "Ids.EClassifier.ePackage", "this") }}
 {% endfor %}
+  }
 
-    // Pass 4: supertypes.
+  /**
+   * Sets what may point to another package, as EMF's `initializePackageContents()`: the types,
+   * exceptions, supertypes, opposites and keys, then the package's name, nsURI and nsPrefix.
+   * `init()` calls it once the package is published, so that a package this one needs can in turn
+   * read this one when the files refer to each other.
+   */
+  private initializePackageContents(): void {
+    // Types of features, operations and parameters, and the exceptions of operations.
+{% for classifier in eClassesOf(package) %}
+{% for feature in classifier.getEStructuralFeatures() %}
+{% set fieldExpr = "this." + packageField(feature) %}
+{% if feature.getEType() %}
+{{ bootstrapSet(fieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(feature.getEType())) }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% for classifier in metadataEClassesOf(package) %}
+{% for op in classifier.getEOperations() %}
+{% set opFieldExpr = "this." + packageField(op) %}
+{% if op.getEType() %}
+{{ bootstrapSet(opFieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(op.getEType())) }}
+{% endif %}
+{% for param in op.getEParameters() %}
+{% set paramFieldExpr = "this." + packageField(param) %}
+{% if param.getEType() %}
+{{ bootstrapSet(paramFieldExpr, "setEType", "Ids.ETypedElement.eType", classifierExpr(param.getEType())) }}
+{% endif %}
+{% endfor %}
+{% for exception in op.getEExceptions() %}
+{{ bootstrapAdd(opFieldExpr, "getEExceptions", "Ids.EOperation.eExceptions", classifierExpr(exception)) }}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+
+    // Supertypes.
 {% for classifier in metadataEClassesOf(package) %}
 {% for parent in classifier.getESuperTypes() %}
 {{ bootstrapAdd("this." + packageField(classifier), "getESuperTypes", "Ids.EClass.eSuperTypes", classifierExpr(parent)) }}
 {% endfor %}
 {% endfor %}
 
-    // Pass 4b: opposites and keys. Set after all bootstrap adds, so those adds don't trigger inverse
-    // updates. Opposites and keys in another package are not emitted.
+    // Opposites and keys, also those in another package. Set after all bootstrap adds, so those adds
+    // don't trigger inverse updates.
 {% for classifier in eClassesOf(package) %}
 {% for feature in classifier.getEStructuralFeatures() %}
 {% if isEReference(feature) %}
 {% set opposite = feature.getEOpposite() %}
-{% if opposite and opposite.getEContainingClass().getEPackage() == package %}
-{{ bootstrapSet("this." + packageField(feature), "setEOpposite", "Ids.EReference.eOpposite", "this." + packageField(opposite)) }}
+{% if opposite %}
+{{ bootstrapSet("this." + packageField(feature), "setEOpposite", "Ids.EReference.eOpposite", featureExpr(opposite)) }}
 {% endif %}
 {% for key in feature.getEKeys() %}
-{% if key.getEContainingClass().getEPackage() == package %}
-{{ bootstrapAdd("this." + packageField(feature), "getEKeys", "Ids.EReference.eKeys", "this." + packageField(key)) }}
-{% endif %}
+{{ bootstrapAdd("this." + packageField(feature), "getEKeys", "Ids.EReference.eKeys", featureExpr(key)) }}
 {% endfor %}
 {% endif %}
 {% endfor %}
 {% endfor %}
 
-
-    // Pass 5: the package's own name, nsURI, nsPrefix and annotations, last: the setters used here
-    // need the features built above.
+    // The package's own name, nsURI, nsPrefix and annotations, last. EMF sets the name, nsURI and
+    // nsPrefix first, but in Ecore itself the setters used here need the supertypes set above.
     this.setName({{ jsString(package.getName()) }});
     this.setNsURI({{ jsString(package.getNsURI()) }});
     this.setNsPrefix({{ jsString(package.getNsPrefix()) }});

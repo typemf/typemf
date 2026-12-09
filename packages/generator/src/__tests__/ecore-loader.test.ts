@@ -262,16 +262,19 @@ describe('loadEcorePackage - what it passes on to the generator (#28)', () => {
     );
   });
 
-  it('rejects files that refer to each other', async () => {
+  it('loads files that refer to each other (#37)', async () => {
     const path = await write('a', `<eClassifiers xsi:type="ecore:EClass" name="A" eSuperTypes="b.ecore#//B"/>`);
     await write(
       'b',
       `<eClassifiers xsi:type="ecore:EClass" name="B"><eStructuralFeatures xsi:type="ecore:EReference" name="a" eType="ecore:EClass a.ecore#//A"/></eClassifiers>`
     );
 
-    await expect(loadEcorePackage(path)).rejects.toThrow(
-      /Cyclic references between \.ecore files are not supported: file:.*a\.ecore -> file:.*b\.ecore -> file:.*a\.ecore$/
-    );
+    const pkg = await loadEcorePackage(path);
+
+    const a = pkg.getEClassifier('A') as EClass;
+    const b = a.getESuperTypes().get(0)!;
+    expect(b.getName()).toBe('B');
+    expect(b.getEStructuralFeature('a')!.getEType() === a).toBe(true);
   });
 
   it('accepts two files that refer to the same one', async () => {

@@ -52,6 +52,7 @@ import {
   metaclassAccessorCollisionTypeNames,
   optionalParamList,
   otherPackageClassifierExpr,
+  otherPackageFeatureExpr,
   isPrimitiveValueType,
   jsString,
   mergedParamList,
@@ -214,6 +215,7 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('metaclassAccessorCollisionTypeNames', metaclassAccessorCollisionTypeNames);
     env.addGlobal('optionalParamList', optionalParamList);
     env.addGlobal('otherPackageClassifierExpr', otherPackageClassifierExpr);
+    env.addGlobal('otherPackageFeatureExpr', otherPackageFeatureExpr);
     env.addGlobal('typeGuardsClassName', typeGuardsClassName);
     env.addGlobal('useImport', useImport);
   },

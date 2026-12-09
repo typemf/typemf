@@ -79,8 +79,12 @@ nsURI:
 
 A value starting with `./` or `../` is the folder of the other package's generated code, relative
 to `outputDir`. Any other value is a module name that exports its types and its `PackageImpl`.
-Classifiers of Ecore need no entry. Supertypes from another package are not supported yet, and files
-that refer to each other stop the generation.
+Classifiers of Ecore need no entry. Supertypes from another package are not supported yet.
+
+Files may refer to each other, such as `a.ecore` and `b.ecore` with a reference and its `eOpposite`
+in the other file. Generate each one with its own config, with a `package-imports` entry for the
+other. The generated packages can be used in either order. A reference's `eOpposite` and `eKeys`
+in another package are kept in the generated package.
 
 Any problem with one of the files stops the generation, such as a reference to a class that does not
 exist.
@@ -174,7 +178,8 @@ These names stop the generation with a message:
 
 All files are regenerated on every run; don't edit them. To customize a class, subclass its
 `Impl` class and pass a factory that creates your subclass to `LibraryPackageImpl.init(factory)`,
-before anything accesses `LibraryPackageImpl.eINSTANCE`.
+before anything accesses `LibraryPackageImpl.eINSTANCE`. When packages refer to each other, using
+one of them builds the others too, so pass the factory before using any of them.
 
 ## Annotations
 
