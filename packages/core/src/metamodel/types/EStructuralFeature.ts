@@ -1,6 +1,6 @@
 import { EClass } from './EClass.js';
 import { ETypedElement } from './ETypedElement.js';
-import { TypeScriptClass } from './TypeScriptClass';
+import { TypeScriptClass } from './TypeScriptClass.js';
 
 /** An attribute or a reference of a class. */
 export interface EStructuralFeature extends ETypedElement {

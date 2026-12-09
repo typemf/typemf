@@ -61,14 +61,10 @@ export class {{ factoryClassName(package) }}Impl extends {{ useImport("EFactoryI
         return this.createEObject();
 {% endif %}
       default:
-        {#- Not a locally-thrown error: delegates to whatever this factory's own
-            superclass considers unrecognized-classifier behavior (see
-            EFactoryImpl.create() in @typemf/core, or, when self-hosting, the
-            EFactory classifier's own `create` body in Ecore.ecore) - the base
-            EFactoryImpl.create() is the actual end of this chain, so the
-            "unknown classifier" error is thrown exactly once, in one place,
-            not duplicated per generated package. #}
-        return super.create(eClass);
+        {#- As EMF's generated factory: an abstract class or interface of this
+            package, a class added to it at run time, or a class of another
+            package whose ID matches no case. #}
+        throw new Error(`The class '${eClass.getName()}' is not a valid classifier.`);
     }
   }
 }

@@ -1,6 +1,6 @@
 import { EEnum } from './EEnum.js';
 import { ENamedElement } from './ENamedElement.js';
-import { EEnumerator } from './EEnumerator';
+import { EEnumerator } from './EEnumerator.js';
 
 /** One value of an enumeration. */
 export interface EEnumLiteral extends ENamedElement {

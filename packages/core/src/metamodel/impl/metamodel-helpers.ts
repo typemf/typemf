@@ -12,7 +12,8 @@ import { EStringToStringMapEntryImpl } from './EStringToStringMapEntryImpl.js';
 /**
  * Creates an instance of `eClass` with its package's factory.
  *
- * @throws Error if the package has no factory, or `eClass` is abstract or an interface.
+ * @throws Error if the package has no factory, or its factory cannot create `eClass` (e.g. it is
+ * abstract).
  */
 export function createInstanceOf(eClass: EClass): EObject {
   const pkg = eClass.getEPackage();

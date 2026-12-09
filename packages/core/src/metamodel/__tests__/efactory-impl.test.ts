@@ -10,6 +10,8 @@ import { EPackageImpl } from '../impl/EPackageImpl.js';
 import { EClassImpl } from '../impl/EClassImpl.js';
 import { DynamicEFactoryImpl } from '../impl/DynamicEFactoryImpl.js';
 import { EcorePackageImpl } from '../impl/EcorePackageImpl.js';
+import { EcoreFactoryImpl } from '../impl/EcoreFactoryImpl.js';
+import { EcoreFactory } from '../EcoreFactory.js';
 // Ecore must be initialized before metaclass instances can be created.
 void EcorePackageImpl.eINSTANCE;
 
@@ -151,75 +153,120 @@ describe('EFactoryImpl data type conversion', () => {
     expect(() => factory.createFromString(foreignType, '1')).toThrow(/not a valid classifier/);
   });
 
-  it('skips the package check when the factory has no package', () => {
+  it('compares the packages also when the factory has none, as EMF', () => {
     const factory = new TestFactory();
     expect(factory.createFromString(dataType('EInt'), '1')).toBe(1);
+
+    const packaged = dataType('EInt');
+    const pkg = new EPackageImpl();
+    pkg.setName('theirs');
+    packaged.setEPackage(pkg);
+    expect(() => factory.createFromString(packaged, '1')).toThrow(/not a valid classifier/);
   });
 });
 
 describe('EFactoryImpl.create()', () => {
-  it('warns and creates a DynamicEObjectImpl for an unknown classifier', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  /** A factory of a new package `name` with one class `className`, as EMF's dynamic packages have. */
+  function packageWithClass(name: string, className: string) {
+    const pkg = new EPackageImpl();
+    pkg.setName(name);
     const factory = new EFactoryImpl();
+    pkg.setEFactoryInstance(factory);
     const eClass = new EClassImpl();
-    eClass.setName('Thing');
-    eClass.setClassifierID(7);
+    eClass.setName(className);
+    pkg.getEClassifiers().add(eClass);
+    return { pkg, factory, eClass };
+  }
 
-    const instance = factory.create(eClass);
-
-    expect(instance).toBeInstanceOf(DynamicEObjectImpl);
-    expect(instance.eClass()).toBe(eClass);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toMatch(/classifier id 7.*Thing.*DynamicEObjectImpl/);
-    warn.mockRestore();
+  it('creates a DynamicEObjectImpl for a class of its own package, without a message', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { factory, eClass } = packageWithClass('mine', 'Thing');
+      const instance = factory.create(eClass);
+      expect(instance).toBeInstanceOf(DynamicEObjectImpl);
+      expect(instance.eClass()).toBe(eClass);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
-  it('throws for an abstract class or an interface', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const factory = new EFactoryImpl();
+  it('throws for a class of another package, as EMF', () => {
+    const { factory } = packageWithClass('mine', 'Thing');
+    const { eClass: foreign } = packageWithClass('theirs', 'Foreign');
+    expect(() => factory.create(foreign)).toThrow("The class 'Foreign' is not a valid classifier.");
+  });
 
+  it('compares the packages also when the factory has none, as EMF', () => {
+    const factory = new EFactoryImpl();
+    const { eClass: packaged } = packageWithClass('theirs', 'Packaged');
+    expect(() => factory.create(packaged)).toThrow("The class 'Packaged' is not a valid classifier.");
+
+    const loose = new EClassImpl();
+    loose.setName('Loose');
+    expect(factory.create(loose)).toBeInstanceOf(DynamicEObjectImpl);
+  });
+
+  it('throws for an abstract class', () => {
+    const { factory, eClass } = packageWithClass('mine', 'AbstractThing');
+    eClass.setAbstract(true);
+    expect(() => factory.create(eClass)).toThrow("Cannot create an instance of 'AbstractThing': it is abstract.");
+  });
+
+  it('creates an interface that is not abstract, as EMF', () => {
+    const { factory, eClass } = packageWithClass('mine', 'InterfaceThing');
+    eClass.setInterface(true);
+    expect(factory.create(eClass).eClass()).toBe(eClass);
+  });
+});
+
+describe('DynamicEFactoryImpl.create()', () => {
+  it('creates a class of any package, without a message', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const eClass = new EClassImpl();
+      eClass.setName('Thing');
+      expect(new DynamicEFactoryImpl().create(eClass).eClass()).toBe(eClass);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('throws for an abstract class and creates an interface that is not abstract', () => {
     const abstractClass = new EClassImpl();
     abstractClass.setName('AbstractThing');
     abstractClass.setAbstract(true);
-    expect(() => factory.create(abstractClass)).toThrow(/AbstractThing.*abstract or an interface/);
+    expect(() => new DynamicEFactoryImpl().create(abstractClass)).toThrow(/'AbstractThing': it is abstract/);
 
     const interfaceClass = new EClassImpl();
     interfaceClass.setName('InterfaceThing');
     interfaceClass.setInterface(true);
-    expect(() => factory.create(interfaceClass)).toThrow(/InterfaceThing.*abstract or an interface/);
+    expect(new DynamicEFactoryImpl().create(interfaceClass).eClass()).toBe(interfaceClass);
+  });
+});
 
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
+describe('the generated EcoreFactoryImpl and EcorePackageImpl', () => {
+  it('throws for an abstract class of Ecore, as EMF', () => {
+    const ecore = EcorePackageImpl.eINSTANCE;
+    expect(() => ecore.getEFactoryInstance()!.create(ecore.getEClassifier())).toThrow(
+      "The class 'EClassifier' is not a valid classifier."
+    );
   });
 
-  it('is the fallback for generated factories calling super.create()', () => {
+  it('accepts the same factory again in init() without a message, and throws for another', () => {
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const factory = ecore.getEFactoryInstance();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    class PartialFactory extends EFactoryImpl {
-      override create(eClass: EClass): EObject {
-        if (eClass.getName() === 'Known') return {} as EObject;
-        return super.create(eClass);
-      }
+    try {
+      expect(EcorePackageImpl.init(factory as EcoreFactory)).toBe(ecore);
+      expect(() => EcorePackageImpl.init(new EcoreFactoryImpl())).toThrow(
+        /EcorePackageImpl\.init\(\) got another factory after the package was built/
+      );
+      expect(ecore.getEFactoryInstance()).toBe(factory);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
     }
-    const factory = new PartialFactory();
-    const known = new EClassImpl();
-    known.setName('Known');
-    expect(factory.create(known)).toEqual({});
-
-    const unknown = new EClassImpl();
-    unknown.setName('Unknown');
-    unknown.setClassifierID(99);
-    expect(factory.create(unknown)).toBeInstanceOf(DynamicEObjectImpl);
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-
-  it('is overridden by DynamicEFactoryImpl without a warning', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const eClass = new EClassImpl();
-    eClass.setName('Thing');
-    const instance = new DynamicEFactoryImpl().create(eClass);
-    expect(instance.eClass()).toBe(eClass);
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
   });
 });

@@ -10,10 +10,11 @@ export interface EFactory extends EModelElement {
   getEPackage(): EPackage | undefined;
   setEPackage(value: EPackage | undefined): void;
   /**
-   * Creates an instance of `eClass`. A class this factory has no generated code for gets a dynamic
-   * instance.
+   * Creates an instance of `eClass`. A generated factory creates the generated class; the
+   * reflective factory creates a dynamic instance.
    *
-   * @throws Error if `eClass` is abstract or an interface.
+   * @throws Error if the reflective factory gets a class that is not of its package or is abstract,
+   * or a generated factory a class it has no generated class for.
    */
   create(eClass: EClass): EObject;
   /**

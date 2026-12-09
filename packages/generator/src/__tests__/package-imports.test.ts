@@ -273,6 +273,28 @@ describe('.ecore files that refer to each other (#37)', () => {
     }
   });
 
+  it('takes a custom factory in the first init(), and setEFactoryInstance() for the others', async () => {
+    const [folder] = await generateAll({ a: CYCLE_A, b: CYCLE_B }, ['js']);
+    const factoryOf = async (name: string) => {
+      const className = `${name.toUpperCase()}FactoryImpl`;
+      return new (await import(join(folder!, name, 'impl', `${className}.js`)))[className]();
+    };
+    const fA = await factoryOf('a');
+    const fB = await factoryOf('b');
+
+    const a = (await packageOf(folder!, 'a')).init(fA);
+    same(a.getEFactoryInstance(), fA, 'factory of a');
+    // Building a also built b, with b's own factory, so b's init() refuses another one.
+    const B = await packageOf(folder!, 'b');
+    expect(() => B.init(fB)).toThrow(/setEFactoryInstance/);
+    const b = B.eINSTANCE;
+    b.setEFactoryInstance(fB);
+    same(b.getEFactoryInstance(), fB, 'factory of b');
+    same(fB.getEPackage(), b, 'package of the factory of b');
+    same(a.getEFactoryInstance(), fA, 'factory of a, after b');
+    same(fB.create(b.getLabel()).eClass(), b.getLabel(), 'class of a label from the factory of b');
+  });
+
   it('generates a cycle of three files', async () => {
     const link = (name: string, next: string) =>
       ecoreFile(

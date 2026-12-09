@@ -226,8 +226,10 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 
   /**
    * Constructs the package, if that hasn't happened yet, and returns it. To use your own factory
-   * (e.g. one returning subclasses), call this with it before anything reads `eINSTANCE`; a
-   * factory passed after construction is ignored with a warning.
+   * (e.g. one returning subclasses), call this with it before anything reads `eINSTANCE`.
+   *
+   * @throws Error if `factory` is another factory than the one of the package already built;
+   * replace that with `setEFactoryInstance()`.
    */
   static init(factory?: {{ factoryClassName(package) }}): {{ pkgClass }}Impl {
     if (!{{ pkgClass }}Impl._instance) {
@@ -243,10 +245,10 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
         {{ pkgClass }}Impl._instance = undefined;
         throw e;
       }
-    } else if (factory) {
-      console.warn(
-        '{{ pkgClass }}Impl.init() called again with a different factory after the singleton already ' +
-          'existed - ignoring the new factory and keeping the existing one.'
+    } else if (factory && factory !== {{ pkgClass }}Impl._instance.getEFactoryInstance()) {
+      throw new Error(
+        '{{ pkgClass }}Impl.init() got another factory after the package was built. Pass it before anything ' +
+          'reads {{ pkgClass }}Impl.eINSTANCE, or replace the factory with setEFactoryInstance().'
       );
     }
     return {{ pkgClass }}Impl._instance;

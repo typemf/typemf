@@ -1,4 +1,5 @@
 import { EObject } from '../metamodel/types/EObject.js';
+import { isEReference } from '../metamodel/util/EcoreTypeGuards.js';
 
 /**
  * The fragment addressing `target` among `roots`, without the leading `#`: its `fullId()` if it
@@ -23,8 +24,10 @@ export function computeFragment(target: EObject, roots: EObject[]): string {
 /**
  * The object `fragment` addresses among `roots`; the counterpart of {@link computeFragment}.
  *
- * @returns `undefined` if no object has the ID.
- * @throws Error if a containment path does not lead to an object.
+ * @returns `undefined` if no object has the ID, or if a containment path runs through a
+ * single-valued reference that is not set (as EMF's `Resource.getEObject` returns `null`).
+ * @throws Error if a containment path is malformed: a root or index out of range, a segment that
+ * names no feature or a feature that is not a reference, or a many-valued feature without index.
  */
 export function resolveFragment(fragment: string, roots: EObject[]): EObject | undefined {
   if (fragment.startsWith('/')) {
@@ -80,7 +83,7 @@ function computePositionalPath(target: EObject, roots: EObject[]): string {
   return `/${segments.join('/')}`;
 }
 
-function resolvePositionalPath(path: string, roots: EObject[]): EObject {
+function resolvePositionalPath(path: string, roots: EObject[]): EObject | undefined {
   const segments = path.split('/').filter((s) => s.length > 0);
   if (segments.length === 0) {
     throw new Error(`Empty positional path.`);
@@ -98,6 +101,11 @@ function resolvePositionalPath(path: string, roots: EObject[]): EObject {
     const feature = current.eClass().getEStructuralFeature(featureName);
     if (!feature) {
       throw new Error(`Positional path '${path}': '${current.eClass().getName()}' has no feature '${featureName}'.`);
+    }
+    if (!isEReference(feature)) {
+      throw new Error(
+        `Positional path '${path}': '${featureName}' of '${current.eClass().getName()}' is not a reference.`
+      );
     }
     i += 1;
 
@@ -117,7 +125,10 @@ function resolvePositionalPath(path: string, roots: EObject[]): EObject {
       }
       current = next;
     } else {
-      current = current.eGet(feature) as EObject;
+      const next = current.eGet(feature) as EObject | null | undefined;
+      // An unset reference leads nowhere, as in EMF, wherever it is in the path.
+      if (next === undefined || next === null) return undefined;
+      current = next;
     }
   }
 

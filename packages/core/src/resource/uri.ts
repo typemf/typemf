@@ -13,13 +13,16 @@ export class URI {
 
   /**
    * Parses `scheme:path`, `scheme://path` or, without a scheme, a relative reference. Never throws;
-   * resolve a relative reference against a base before using it as a document location.
+   * resolve a relative reference against a base before using it as a document location. The scheme
+   * is lower-cased, as in EMF. A Windows drive letter is read as a scheme, as EMF's
+   * `URI.createURI` does (`C:/models/a.xmi` has the scheme `c`): use {@link URI.createFileURI} for
+   * file system paths.
    */
   static parse(uriString: string): URI {
     const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):(\/\/)?([^#]*)(?:#(.*))?$/.exec(uriString);
     if (absolute) {
       const [, scheme, authorityMarker, path, fragment] = absolute;
-      return new URI(scheme as string, authorityMarker === '//', path as string, fragment);
+      return new URI((scheme as string).toLowerCase(), authorityMarker === '//', path as string, fragment);
     }
     const [, path, fragment] = /^([^#]*)(?:#(.*))?$/.exec(uriString)!;
     return new URI(undefined, false, path as string, fragment);
@@ -47,6 +50,10 @@ export class URI {
     return this.scheme === undefined;
   }
 
+  /**
+   * The path, including the authority if there is one: `host/a/b.xmi` for `http://host/a/b.xmi`,
+   * where EMF separates the authority (`host`) from the path (`/a/b.xmi`).
+   */
   getPath(): string {
     return this.path;
   }

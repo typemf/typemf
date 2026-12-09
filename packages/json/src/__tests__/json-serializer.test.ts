@@ -637,6 +637,40 @@ describe('JsonSerializer', () => {
       expect(resource.getErrors()[0]!.message).toContain("Unresolved reference '#does-not-exist'");
     });
 
+    it('a same-document reference through an attribute is recorded as an error, and the rest of the document still loads', async () => {
+      const { libraryPackage, libraryClass, titleAttr } = buildSampleMetamodel();
+      const converter = new InMemoryUriConverter();
+      const rs = newResourceSet(converter);
+      rs.getPackageRegistry().register(libraryPackage);
+      const uri = URI.parse('mem:ref-through-attribute.json');
+      await converter.writeBinary(
+        uri,
+        new TextEncoder().encode(
+          JSON.stringify({
+            $namespaces: { lib: 'https://typemf.dev/samples/library' },
+            $roots: [
+              {
+                $eClass: { namespace: 'lib', name: 'Library' },
+                books: [{ $eClass: { namespace: 'lib', name: 'Book' }, title: 'Dune' }],
+                featuredBook: { $ref: '#/0/books/0/title' },
+              },
+            ],
+          })
+        )
+      );
+
+      const resource = rs.createResource(uri);
+      await resource.load();
+
+      const library = resource.getContents().get(0);
+      const books = [...(library.eGet(libraryClass.getEStructuralFeature('books')!) as Iterable<EObject>)];
+      expect(books[0]!.eGet(titleAttr)).toBe('Dune');
+      expect(library.eIsSet(libraryClass.getEStructuralFeature('featuredBook')!)).toBe(false);
+      expect(resource.getErrors()).toHaveLength(1);
+      expect(resource.getErrors()[0]!.message).toContain("Unresolved reference '#/0/books/0/title'");
+      expect(resource.getErrors()[0]!.message).toContain('is not a reference');
+    });
+
     it('invalid JSON is recorded as an error instead of throwing, and loads no roots', async () => {
       const { libraryPackage } = buildSampleMetamodel();
       const converter = new InMemoryUriConverter();

@@ -130,18 +130,30 @@ describe('generated code for the sample metamodel', () => {
     for (const value of [null, undefined, 'a string', {}, 42]) expect(guards.isBook(value)).toBe(false);
   });
 
-  it('falls back to EFactoryImpl.create() for a classifier the factory does not know', async () => {
+  it('throws for a class the factory does not know, as EMF', async () => {
     const { factory } = await sample();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const foreign = new EClassImpl();
     foreign.setName('Foreign');
     foreign.setClassifierID(424242);
-    const instance = factory.create(foreign);
-    expect(instance.constructor.name).toBe('DynamicEObjectImpl');
-    expect(instance.eClass()).toBe(foreign);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toMatch(/classifier id 424242.*Foreign.*DynamicEObjectImpl/);
-    warn.mockRestore();
+    expect(() => factory.create(foreign)).toThrow("The class 'Foreign' is not a valid classifier.");
+  });
+
+  it('accepts the same factory again in init() without a message, and throws for another', async () => {
+    const { LibraryPackageImpl } = await load('impl/LibraryPackageImpl.ts');
+    const { LibraryFactoryImpl } = await load('impl/LibraryFactoryImpl.ts');
+    const pkg = LibraryPackageImpl.eINSTANCE;
+    const factory = pkg.getEFactoryInstance();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(LibraryPackageImpl.init(factory)).toBe(pkg);
+      expect(() => LibraryPackageImpl.init(new LibraryFactoryImpl())).toThrow(
+        /LibraryPackageImpl\.init\(\) got another factory after the package was built.*setEFactoryInstance\(\)/
+      );
+      expect(pkg.getEFactoryInstance()).toBe(factory);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("sets each feature's container class to the generated implementation class", async () => {

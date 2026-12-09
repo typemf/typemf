@@ -27,17 +27,17 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
     this.eSet(getEcorePackageRef().getEFactory_EPackage(), value);
   }
   create(eClass: EClass): EObject {
-    if (eClass.isAbstract() || eClass.isInterface()) {
-      throw new Error(`Cannot create an instance of '${eClass.getName()}': it is abstract or an interface.`);
+    // As EMF: the packages are compared even when neither has one.
+    if (eClass.getEPackage() !== this.getEPackage()) {
+      throw new Error(`The class '${eClass.getName()}' is not a valid classifier.`);
     }
-    console.warn(
-      `No factory recognizes classifier id ${eClass.getClassifierID()} (${eClass.getName()}) - falling back to a DynamicEObjectImpl. ` +
-        'Add a concrete factory for it to avoid this.'
-    );
+    if (eClass.isAbstract()) {
+      throw new Error(`Cannot create an instance of '${eClass.getName()}': it is abstract.`);
+    }
     return new DynamicEObjectImpl(eClass);
   }
   createFromString(eDataType: EDataType, literalValue: string): unknown {
-    if (this.getEPackage() !== undefined && eDataType.getEPackage() !== this.getEPackage()) {
+    if (eDataType.getEPackage() !== this.getEPackage()) {
       throw new Error(`The datatype '${eDataType.getName()}' is not a valid classifier of this factory's package.`);
     }
     const invalid = (): Error =>
@@ -162,7 +162,7 @@ export class EFactoryImpl extends EModelElementImpl implements EFactory {
     }
   }
   convertToString(eDataType: EDataType, instanceValue: unknown): string | undefined {
-    if (this.getEPackage() !== undefined && eDataType.getEPackage() !== this.getEPackage()) {
+    if (eDataType.getEPackage() !== this.getEPackage()) {
       throw new Error(`The datatype '${eDataType.getName()}' is not a valid classifier of this factory's package.`);
     }
     if (instanceValue === undefined || instanceValue === null) return undefined;

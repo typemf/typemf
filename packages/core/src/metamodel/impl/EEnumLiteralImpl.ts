@@ -6,7 +6,7 @@ import { EClass } from '../types/EClass.js';
 import { EEnum } from '../types/EEnum.js';
 import { EEnumLiteral } from '../types/EEnumLiteral.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
-import { EEnumerator } from '../types/EEnumerator';
+import { EEnumerator } from '../types/EEnumerator.js';
 
 /** One value of an enumeration. */
 export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral {

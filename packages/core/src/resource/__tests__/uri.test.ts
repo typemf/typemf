@@ -9,6 +9,14 @@ describe('URI', () => {
     expect(uri.getFragment()).toBe('Book_Dune');
   });
 
+  it('lower-cases the scheme, as EMF', () => {
+    expect(URI.parse('HTTP://Host/A.xmi').getScheme()).toBe('http');
+    expect(URI.parse('HTTP://Host/A.xmi').toString()).toBe('http://Host/A.xmi');
+    // A drive letter is read as a scheme; createFileURI is the way for file system paths.
+    expect(URI.parse('C:/models/a.xmi').getScheme()).toBe('c');
+    expect(URI.parse('FILE:/a/b.xmi').deresolve(URI.parse('file:/a/c.xmi')).toString()).toBe('b.xmi');
+  });
+
   it('parses a scheme with no authority marker', () => {
     const uri = URI.parse('mem:library-instance');
     expect(uri.getScheme()).toBe('mem');

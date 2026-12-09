@@ -80,6 +80,37 @@ describe('computeFragment / resolveFragment', () => {
     expect(() => resolveFragment('/0/notAFeature', [library])).toThrow(/no feature 'notAFeature'/);
   });
 
+  it('resolveFragment returns undefined for a path through an unset single-valued feature, as EMF', () => {
+    const { libraryClass, bookClass, booksRef } = buildSampleMetamodel();
+    const coverRef = new EReferenceImpl();
+    coverRef.setName('cover');
+    coverRef.setEType(libraryClass);
+    coverRef.setContainment(true);
+    coverRef.setFeatureID(99);
+    coverRef.setEContainingClass(libraryClass);
+    libraryClass.getEStructuralFeatures().add(coverRef);
+    const library = createInstanceOf(libraryClass);
+    (library.eGet(booksRef) as { add(v: EObject): void }).add(createInstanceOf(bookClass));
+
+    expect(resolveFragment('/0/cover', [library])).toBeUndefined();
+    expect(resolveFragment('/0/cover/books/0', [library])).toBeUndefined();
+  });
+
+  it('resolveFragment throws for a segment through an attribute', () => {
+    const { libraryClass, bookClass, booksRef, titleAttr } = buildSampleMetamodel();
+    const library = createInstanceOf(libraryClass);
+    const book = createInstanceOf(bookClass);
+    book.eSet(titleAttr, 'Dune');
+    (library.eGet(booksRef) as { add(v: EObject): void }).add(book);
+
+    expect(() => resolveFragment('/0/books/0/title', [library])).toThrow(
+      "Positional path '/0/books/0/title': 'title' of 'Book' is not a reference."
+    );
+    expect(() => resolveFragment('/0/books/0/title/books/0', [library])).toThrow(
+      /'title' of 'Book' is not a reference/
+    );
+  });
+
   it('computeFragment throws when the target is unreachable from the given roots', () => {
     const { bookClass } = buildSampleMetamodel();
     const orphan = createInstanceOf(bookClass);

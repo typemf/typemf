@@ -398,12 +398,19 @@ function resolveRef(
     // ("/0/books/2") - the same function ResourceSet.resolve() uses for
     // the cross-resource case, so both stay in sync by construction.
     const fragment = refString.slice(1);
-    const found = resolveFragment(fragment, roots);
+    let found: EObject | undefined;
+    let reason = 'no object matches this fragment in this document.';
+    try {
+      found = resolveFragment(fragment, roots);
+    } catch (e) {
+      // A malformed path, e.g. through an attribute or past the end of a list.
+      reason = e instanceof Error ? e.message : String(e);
+    }
     if (!found) {
       // Recorded as an error rather than thrown, so the rest of the document still
       // loads (as @typemf/xmi does) - the feature is left unset for this value.
       ctx.resource.getErrors().push({
-        message: `Unresolved reference '${refString}' on feature '${feature.getName()}': no object matches this fragment in this document.`,
+        message: `Unresolved reference '${refString}' on feature '${feature.getName()}': ${reason}`,
       });
       return undefined;
     }
