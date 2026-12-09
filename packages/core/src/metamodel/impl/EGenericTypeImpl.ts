@@ -7,6 +7,8 @@ import { EGenericType } from '../types/EGenericType.js';
 import { EList } from '../types/EList.js';
 import { EStructuralFeature } from '../types/EStructuralFeature.js';
 import { ETypeParameter } from '../types/ETypeParameter.js';
+import { isETypedElement } from '../util/EcoreTypeGuards.js';
+import { handOverNotification } from './NotificationChain.js';
 
 /**
  * A use of a type: a classifier with type arguments, a type parameter, or a wildcard with bounds.
@@ -51,14 +53,25 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
     if (this._eRawTypeCacheGeneration !== EObjectImpl.getModelGeneration()) {
       this._eRawTypeCache = (() => {
         if (this.getEClassifier() !== undefined) return this.getEClassifier();
+        const ecore = getEcorePackageRef();
         const typeParameter = this.getETypeParameter();
-        if (typeParameter !== undefined && !typeParameter.getEBounds().isEmpty()) {
-          const bound = typeParameter.getEBounds().get(0);
-          return bound.getERawType();
+        if (typeParameter !== undefined) {
+          const container = this.eContainer();
+          const needsClass = ecore.getEReference().isInstance(container) || ecore.getEClass().isInstance(container);
+          const needed = needsClass
+            ? ecore.getEClass()
+            : ecore.getEAttribute().isInstance(container)
+              ? ecore.getEDataType()
+              : ecore.getEClassifier();
+          for (const bound of typeParameter.getEBounds()) {
+            const rawType = bound.getERawType();
+            if (needed.isInstance(rawType)) return rawType;
+          }
+          return needsClass ? ecore.getEObject() : ecore.getEJavaObject();
         }
         const upperBound = this.getEUpperBound();
         if (upperBound !== undefined) return upperBound.getERawType();
-        return getEcorePackageRef().getEJavaObject();
+        return ecore.getEJavaObject();
       })();
       this._eRawTypeCacheGeneration = EObjectImpl.getModelGeneration();
     }
@@ -73,14 +86,98 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
   getETypeParameter(): ETypeParameter | undefined {
     return this._eTypeParameter;
   }
+
   setETypeParameter(value: ETypeParameter | undefined): void {
-    this.eSet(getEcorePackageRef().getEGenericType_ETypeParameter(), value);
+    EObjectImpl.eRunInChain(() => {
+      const ecore = getEcorePackageRef();
+      const feature = ecore.getEGenericType_ETypeParameter();
+      const oldValue = this._eTypeParameter;
+      const wasSet = this.eIsSet(feature);
+      // `eType` follows the generic type of a typed element, as in EMF (`EGenericTypeImpl.setERawType`).
+      const container = this.eContainer();
+      const typedElement =
+        isETypedElement(container) && container.getEGenericType() === this && container instanceof EObjectImpl
+          ? container
+          : undefined;
+      const eTypeFeature = ecore.getETypedElement_EType();
+      const oldEType = typedElement?.getEType();
+      const eTypeWasSet = typedElement?.eIsSet(eTypeFeature) ?? false;
+      this.eBasicSetValue(feature, value);
+      if (oldValue !== value) {
+        this.eDidRemove(feature, oldValue);
+        this.eDidAdd(feature, value);
+      }
+      this.eAddNotification({
+        eventType: 'SET',
+        notifier: this,
+        feature,
+        oldValue,
+        newValue: value,
+        position: undefined,
+        wasSet,
+      });
+      if (typedElement) {
+        // A target that `ResourceSet.resolveFeature` found for the old type no longer holds.
+        typedElement.eBasicSetValue(eTypeFeature, undefined);
+        handOverNotification({
+          eventType: 'SET',
+          notifier: typedElement,
+          feature: eTypeFeature,
+          oldValue: oldEType,
+          newValue: typedElement.getEType(),
+          position: undefined,
+          wasSet: eTypeWasSet,
+        });
+      }
+    });
   }
   getEClassifier(): EClassifier | undefined {
     return this._eClassifier;
   }
+
   setEClassifier(value: EClassifier | undefined): void {
-    this.eSet(getEcorePackageRef().getEGenericType_EClassifier(), value);
+    EObjectImpl.eRunInChain(() => {
+      const ecore = getEcorePackageRef();
+      const feature = ecore.getEGenericType_EClassifier();
+      const oldValue = this._eClassifier;
+      const wasSet = this.eIsSet(feature);
+      // `eType` follows the generic type of a typed element, as in EMF (`EGenericTypeImpl.setERawType`).
+      const container = this.eContainer();
+      const typedElement =
+        isETypedElement(container) && container.getEGenericType() === this && container instanceof EObjectImpl
+          ? container
+          : undefined;
+      const eTypeFeature = ecore.getETypedElement_EType();
+      const oldEType = typedElement?.getEType();
+      const eTypeWasSet = typedElement?.eIsSet(eTypeFeature) ?? false;
+      this.eBasicSetValue(feature, value);
+      if (oldValue !== value) {
+        this.eDidRemove(feature, oldValue);
+        this.eDidAdd(feature, value);
+      }
+      this.eAddNotification({
+        eventType: 'SET',
+        notifier: this,
+        feature,
+        oldValue,
+        newValue: value,
+        position: undefined,
+        wasSet,
+      });
+      if (typedElement) {
+        // A target that `ResourceSet.resolveFeature` found for the old type no longer holds.
+        typedElement.eBasicSetValue(eTypeFeature, undefined);
+        handOverNotification({
+          eventType: 'SET',
+          notifier: typedElement,
+          feature: eTypeFeature,
+          oldValue: oldEType,
+          newValue: typedElement.getEType(),
+          position: undefined,
+          wasSet: eTypeWasSet,
+        });
+      }
+    });
   }
 
   eGet(feature: EStructuralFeature): unknown {
@@ -157,45 +254,11 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         return;
       }
       case 4: {
-        const oldValue = this.eGet(feature);
-        EObjectImpl.eRunInChain(() => {
-          const wasSet = this.eIsSet(feature);
-          this.eBasicSetValue(feature, value);
-          if (oldValue !== value) {
-            this.eDidRemove(feature, oldValue);
-            this.eDidAdd(feature, value);
-          }
-          this.eAddNotification({
-            eventType: 'SET',
-            notifier: this,
-            feature,
-            oldValue,
-            newValue: value,
-            position: undefined,
-            wasSet,
-          });
-        });
+        this.setETypeParameter(value as ETypeParameter | undefined);
         return;
       }
       case 5: {
-        const oldValue = this.eGet(feature);
-        EObjectImpl.eRunInChain(() => {
-          const wasSet = this.eIsSet(feature);
-          this.eBasicSetValue(feature, value);
-          if (oldValue !== value) {
-            this.eDidRemove(feature, oldValue);
-            this.eDidAdd(feature, value);
-          }
-          this.eAddNotification({
-            eventType: 'SET',
-            notifier: this,
-            feature,
-            oldValue,
-            newValue: value,
-            position: undefined,
-            wasSet,
-          });
-        });
+        this.setEClassifier(value as EClassifier | undefined);
         return;
       }
       case -1:
@@ -246,8 +309,10 @@ export class EGenericTypeImpl extends EObjectImpl implements EGenericType {
         return this.getERawType() !== undefined;
       case 3:
         return this._eLowerBound !== undefined;
+
       case 4:
         return this._eTypeParameter !== undefined;
+
       case 5:
         return this._eClassifier !== undefined;
       case -1:

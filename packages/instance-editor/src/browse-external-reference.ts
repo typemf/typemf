@@ -1,4 +1,4 @@
-import { EClass, EPackage, Resource } from '@typemf/core';
+import { EClass, EPackage, EPackageRegistryImpl, Resource } from '@typemf/core';
 import { basename } from 'node:path/posix';
 import * as vscode from 'vscode';
 import { findTypeCompatibleObjects, findTypeCompatibleObjectsInPackage } from './find-type-compatible-objects.js';
@@ -81,8 +81,10 @@ export async function browseExternalReferenceCandidates(
   if (!fileUri) return { candidateIds: [], cancelled: true };
 
   const externalUri = resolveDocumentIdentity(fileUri.scheme, fileUri.fsPath, fileUri.toString());
+  const known = new EPackageRegistryImpl(document.sharedPackages);
+  for (const pkg of registeredPackages) known.register(pkg);
   const resource = await loadReferencedFile(document.resourceSet, externalUri, document.sharedPackages, (missing) =>
-    resolveMissingPackages(missing)
+    resolveMissingPackages(missing, known)
   );
   if (!resource) return { candidateIds: [], cancelled: true };
 

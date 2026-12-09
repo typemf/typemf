@@ -13,8 +13,9 @@ export interface EGenericType extends EObject {
   /** The type arguments. */
   getETypeArguments(): EList<EGenericType>;
   /**
-   * The classifier this type erases to: its classifier, else the first bound of its type parameter,
-   * else its upper bound, else `EJavaObject`.
+   * The classifier this type erases to: its classifier, else the first suitable bound of its type
+   * parameter (for a reference a class, for an attribute a data type), else its upper bound.
+   * Without one it is `EObject` for the type parameter of a reference, and `EJavaObject` otherwise.
    */
   getERawType(): EClassifier | undefined;
   /** The lower bound of a wildcard (`? super T`). */

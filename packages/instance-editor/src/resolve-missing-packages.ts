@@ -1,6 +1,6 @@
-import { EPackage } from '@typemf/core';
+import { EPackage, EPackageRegistry } from '@typemf/core';
 import * as vscode from 'vscode';
-import { loadLocalEcorePackage } from './load-local-ecore-package.js';
+import { addPickedFiles, noPicks } from './load-local-ecore-package.js';
 
 /**
  * A persistent picker (not a sequence of separate dialogs) that stays open until every missing
@@ -8,16 +8,18 @@ import { loadLocalEcorePackage } from './load-local-ecore-package.js';
  * empty (and so has nothing for Enter/onDidAccept to confirm) until `remaining` is empty. `Esc`
  * (the standard way to dismiss any VS Code QuickPick) is Cancel; no separate Cancel button.
  *
- * A picked .ecore file whose own nsURI doesn't match anything still missing gets a transient
- * warning toast, not a blocking error - "it should not hurt" (an explicit design decision) - the
+ * All files picked so far are loaded together, so that they can refer to each other. A problem with
+ * them, or a pick that provides nothing missing, gets a transient warning, not a blocking error: the
  * picker keeps running exactly as it was.
  *
- * Returns a Map from nsURI to the resolved EPackage once every missing nsURI is accounted for, or
- * undefined if the user cancelled before that happened.
+ * Returns the packages the files provide that `known` does not have, by nsURI, once every missing one is
+ * among them, or undefined if the user cancelled before that happened.
  */
-export async function resolveMissingPackages(missing: readonly string[]): Promise<Map<string, EPackage> | undefined> {
-  const resolved = new Map<string, EPackage>();
-  const remaining = new Set(missing);
+export async function resolveMissingPackages(
+  missing: readonly string[],
+  known: EPackageRegistry | undefined
+): Promise<Map<string, EPackage> | undefined> {
+  let picks = noPicks<vscode.Uri>(missing);
 
   return new Promise((resolvePromise) => {
     const qp = vscode.window.createQuickPick();
@@ -31,10 +33,10 @@ export async function resolveMissingPackages(missing: readonly string[]): Promis
     let settled = false;
     const refresh = (): void => {
       qp.title =
-        remaining.size === 0
+        picks.remaining.length === 0
           ? 'All required metamodels resolved - press Enter to load'
-          : `Missing metamodels (${remaining.size}): ${[...remaining].join(', ')}`;
-      qp.items = remaining.size === 0 ? [{ label: '$(check) Load' }] : [];
+          : `Missing metamodels (${picks.remaining.length}): ${picks.remaining.join(', ')}`;
+      qp.items = picks.remaining.length === 0 ? [{ label: '$(check) Load' }] : [];
     };
     refresh();
 
@@ -47,21 +49,12 @@ export async function resolveMissingPackages(missing: readonly string[]): Promis
         if (!picked || picked.length === 0) return;
 
         qp.busy = true;
-        for (const fileUri of picked) {
-          try {
-            const pkg = await loadLocalEcorePackage(fileUri);
-            const nsURI = pkg.getNsURI();
-            if (nsURI && remaining.has(nsURI)) {
-              resolved.set(nsURI, pkg);
-              remaining.delete(nsURI);
-            } else {
-              void vscode.window.showWarningMessage(
-                `'${fileUri.fsPath}' provides '${nsURI ?? '(no nsURI)'}', which wasn't one of the missing metamodels - ignored.`
-              );
-            }
-          } catch (err) {
-            void vscode.window.showWarningMessage(`Failed to load '${fileUri.fsPath}': ${(err as Error).message}`);
-          }
+        try {
+          const result = await addPickedFiles(missing, picks, picked, known);
+          for (const warning of result.warnings) void vscode.window.showWarningMessage(warning);
+          picks = result.picks;
+        } catch (err) {
+          void vscode.window.showWarningMessage(`Failed to load the metamodels: ${(err as Error).message}`);
         }
         qp.busy = false;
         refresh();
@@ -69,10 +62,10 @@ export async function resolveMissingPackages(missing: readonly string[]): Promis
     });
 
     qp.onDidAccept(() => {
-      if (remaining.size === 0) {
+      if (picks.remaining.length === 0) {
         settled = true;
         qp.hide();
-        resolvePromise(resolved);
+        resolvePromise(picks.resolved);
       }
     });
 

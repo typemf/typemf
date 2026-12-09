@@ -1,12 +1,10 @@
+export { assignFreshIds } from '@typemf/core';
 export * from './class-members.js';
 export * from './cli-config.js';
 export * from './config-schema.js';
 export * from './ecore-loader.js';
-export * from './ecore-dynamic-to-typed.js';
-export * from './ecore-meta-schema.js';
 export * from './generate.js';
 export * from './generated-file.js';
-export * from './id-assignment.js';
 export * from './model-summary.js';
 export * from './options-validation.js';
 export * from './run-generation.js';

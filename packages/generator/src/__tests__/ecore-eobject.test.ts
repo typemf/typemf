@@ -58,35 +58,17 @@ describe("Ecore's EObject in a user's package (#87)", () => {
   });
 });
 
-describe("a user's class named EObject (#87)", () => {
-  it('is not generated, and stands for the EObject of @typemf/core', async () => {
+describe("a user's class named EObject (#28)", () => {
+  it('stops the generation, as its name is taken', async () => {
     const pkg = await loadEcoreText(
       ecoreText(
         'user',
-        `<eClassifiers xsi:type="ecore:EClass" name="EObject">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="label" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eOperations name="touch"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="Holder" eSuperTypes="#//EObject">
-    <eStructuralFeatures xsi:type="ecore:EReference" name="anything" upperBound="-1" eType="#//EObject"/>
-  </eClassifiers>`
+        `<eClassifiers xsi:type="ecore:EClass" name="EObject"/><eClassifiers xsi:type="ecore:EClass" name="Other"/>`
       )
     );
-    expect(pkg.getEClassifiers().map((c) => c.getName())).toEqual(['Holder']);
-    const holder = pkg.getEClassifier('Holder') as EClass;
-    expect(holder.getESuperTypes().isEmpty()).toBe(true);
-    expect(holder.getEStructuralFeature('anything')!.getEType()).toBeUndefined();
 
-    const generated = await generateModule(pkg);
-    try {
-      expect(generated.files.map((f) => f.path)).not.toContain('types/EObject.ts');
-      expect(generated.content('UserPackage.ts')).not.toContain('getEObject');
-      expect(generated.content('UserFactory.ts')).not.toContain('createEObject');
-      expect(generated.content('types/Holder.ts')).toContain('export interface Holder extends EObject {');
-      expect(generated.content('types/Holder.ts')).toContain('getAnything(): EList<EObject>;');
-      expect(generated.typeErrors()).toBe('');
-    } finally {
-      await generated.dispose();
-    }
+    await expect(generateModule(pkg)).rejects.toThrow(
+      /1 unresolved problem.*\n {2}- EObject: the name is that of the type every generated class extends$/
+    );
   });
 });

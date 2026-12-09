@@ -12,6 +12,7 @@ import {
   EList,
   EObject,
   getProxyURI,
+  EPackage,
   EPackageImpl,
   ResourceSetImpl,
   URI,
@@ -205,6 +206,51 @@ describe('JsonSerializer', () => {
 
     expect((await rs.resolveAll(resource)).map((u) => u.error.message)).toEqual([]);
     expect((references.get(0) as EClass).getName()).toBe('Node');
+  });
+
+  it('keeps the eGenericType of a metamodel that also has an eType, as TypeMF saved it before (#66)', async () => {
+    const converter = new InMemoryUriConverter();
+    const ecore = EcorePackageImpl.eINSTANCE;
+    const type = (name: string) => ({ $ref: `${ecore.getNsURI()}#//${name}` });
+    const doc = {
+      $namespaces: { ecore: ecore.getNsURI() },
+      $roots: [
+        {
+          $eClass: { namespace: 'ecore', name: 'EPackage' },
+          name: 'p',
+          eClassifiers: [
+            {
+              $eClass: { namespace: 'ecore', name: 'EClass' },
+              name: 'A',
+              eStructuralFeatures: [
+                {
+                  $eClass: { namespace: 'ecore', name: 'EAttribute' },
+                  name: 'kind',
+                  eType: type('EJavaClass'),
+                  eGenericType: {
+                    $eClass: { namespace: 'ecore', name: 'EGenericType' },
+                    eClassifier: type('EJavaClass'),
+                    eTypeArguments: [{ $eClass: { namespace: 'ecore', name: 'EGenericType' } }],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    await converter.writeBinary(URI.parse('mem:/p.json'), new TextEncoder().encode(JSON.stringify(doc)));
+    const rs = newResourceSet(converter);
+    rs.getPackageRegistry().register(ecore);
+
+    const resource = (await rs.getResource(URI.parse('mem:/p.json'), true))!;
+
+    expect(resource.getErrors()).toEqual([]);
+    const pkg = resource.getContents().get(0) as EPackage;
+    const kind = (pkg.getEClassifier('A') as EClass).getEStructuralFeature('kind')!;
+    expect(kind.getEGenericType()?.getETypeArguments().size()).toBe(1);
+    expect((await rs.resolveAll(resource)).map((u) => u.error.message)).toEqual([]);
+    expect(kind.getEType() === ecore.getEJavaClass()).toBe(true);
   });
 
   it('keeps references between documents working after their folder is moved', async () => {

@@ -478,10 +478,8 @@ describe('the return type of an operation', () => {
       op('items', 'Item', { flags: 'upperBound="-1"' }),
       op('names', S, { flags: 'upperBound="3" lowerBound="1"' }),
       op('takes', undefined, { params: [S] }),
-      op('opposite', 'EObject')
-    ),
-    // Read as @typemf/core's EObject
-    eClass('EObject')
+      op('opposite', '!EObject')
+    )
   );
 
   it('type-checks', () => expect(typeErrors()).toBe(''));

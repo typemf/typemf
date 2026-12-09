@@ -31,6 +31,10 @@ merged; for the same nsURI the most specific one wins.
 ]
 ```
 
+An entry also registers the subpackages, and the packages of other `.ecore` files that the file refers
+to. The order of the entries doesn't matter. A package that is already registered for an nsURI, such as
+one from an extension, stays.
+
 ## For extension authors
 
 Use the npm package [`@typemf/vscode-runtime`](https://www.npmjs.com/package/@typemf/vscode-runtime)

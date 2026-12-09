@@ -94,8 +94,12 @@ export class XmiSerializer implements EObjectSerializer {
     const rootPackage = requirePackage(root.eClass());
     const rootPackageResource = rootPackage.eResource();
     if (rootPackageResource && rootPackageResource !== resource) {
-      const location = rootPackageResource.getURI().deresolve(resource.getURI());
-      schemaLocationAttrs.push(['xsi:schemaLocation', `${rootPackage.getNsURI()} ${location.toString()}`]);
+      const location = rootPackageResource.getURI().deresolve(resource.getURI()).toString();
+      // A subpackage is named by its fragment, as in EMF: "library.ecore#//sub".
+      const fragment = rootPackage.eContainer()
+        ? `#${computeEmfFragment(rootPackage, rootPackageResource.getContents().toArray())}`
+        : '';
+      schemaLocationAttrs.push(['xsi:schemaLocation', `${rootPackage.getNsURI()} ${location}${fragment}`]);
     }
     const allAttrs: Array<[string, string]> = [
       ['xmi:version', '2.0'],
@@ -775,6 +779,12 @@ function completeObject(
             'constructShell and completeObject have diverged on which children count as containment.'
         );
       }
+      // An attribute may have removed the child since pass 1, as `eType` does with the `eGenericType`
+      // of an .ecore file that has both. EMF reads attributes first, so the child wins.
+      const owner = childObj.eContainer();
+      if (!feature.isMany() && obj.eGet(feature) !== childObj && (!owner || owner === obj)) {
+        obj.eSet(feature, childObj);
+      }
       completeObject(child, childObj, ctx, elementToObj, roots);
       continue;
     }
@@ -810,8 +820,8 @@ function completeObject(
  *   leading "#" ("//@books.0", "#//EString", "Dune"), resolved at once, since every object of the
  *   document exists by this point.
  * A type name that cannot be resolved, or that no reference follows, and a fragment that matches
- * nothing, are recorded as errors; the value is left out and the rest of the document still loads
- * (EMF drops such a value without an error).
+ * nothing or an object of the wrong class, are recorded as errors; the value is left out and the rest
+ * of the document still loads, as in EMF (`UnresolvedReferenceException`, `IllegalValueException`).
  */
 function decodeAttributeFormReference(
   rawValue: string,
@@ -852,6 +862,13 @@ function decodeAttributeFormReference(
     if (!resolved) {
       error(
         `Unresolved same-document reference '${token}' on feature '${feature.getName()}': no object matches this fragment in this document.`
+      );
+      continue;
+    }
+    const type = feature.getEType();
+    if (type && !type.eIsProxy() && !type.isInstance(resolved)) {
+      error(
+        `Reference '${token}' on feature '${feature.getName()}' left out: it leads to an object of the class ${resolved.eClass().getName()}, not ${type.getName()}.`
       );
       continue;
     }

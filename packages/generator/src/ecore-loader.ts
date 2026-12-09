@@ -1,124 +1,92 @@
 import {
-  EClassifier,
-  EcorePackageImpl,
+  EClass,
   EObject,
   EPackage,
-  getProxyURI,
-  isEReference,
+  EReference,
+  isEAnnotation,
+  isEClass,
+  loadEPackage,
   Resource,
-  ResourceSet,
   ResourceSetImpl,
   URI,
 } from '@typemf/core';
 import { NodeFileUriConverter } from '@typemf/node';
 import { registerXmiFormat } from '@typemf/xmi';
-import { convertDynamicEcoreToTyped } from './ecore-dynamic-to-typed.js';
-import { buildEcoreMetaSchema } from './ecore-meta-schema.js';
+import { isEcoreClassifier } from './typescript-filters.js';
 
 /**
- * Loads a real .ecore file into a typed EPackage. A .ecore file is an
- * ordinary XMI instance document whose root happens to be an EPackage -
- * read here by @typemf/xmi's own generic XmiSerializer, with no separate
- * parsing logic of its own. Interpreting it correctly needs a registered
- * meta-schema describing what "EClass"/"EAttribute"/etc mean (see
- * ecore-meta-schema.ts) - this produces a DYNAMIC EObject graph, which
- * gets converted (see ecore-dynamic-to-typed.ts) into the real, typed
- * EPackage generate() actually needs as input. See NOTES.md for the full
- * bootstrapping story and why this two-step shape is necessary - NOT
- * because hand-written classes lack eSet() support (they support it fully
- * for every real, modeled feature now, confirmed directly), but because
- * bookkeeping fields (classifierID, featureID, containerClass,
- * operationID) are deliberately excluded from eSet() by design, matching
- * real EMF, and generate()'s own internals need those set too (via plain
- * methods and id-assignment.ts, not eSet) - so a pure eSet-driven read
- * could never be sufficient on its own regardless.
+ * Loads the package of the `.ecore` file at `ecoreFilePath`, with the files it refers to, ready for
+ * `generate()`. Ecore's `EObject` is left out as a supertype: every generated class extends it.
+ *
+ * @throws Error if there is a problem with one of the files, or if they refer to each other in a cycle.
  */
 export async function loadEcorePackage(ecoreFilePath: string): Promise<EPackage> {
-  // Post-swap, every @typemf/core setter (setName() included) routes through getEcorePackageRef(),
-  // which needs Ecore's own metaclass system bootstrapped first - this triggers that safely, once,
-  // right here (the single earliest entry point), before buildEcoreMetaSchema() OR
-  // convertDynamicEcoreToTyped() construct a single typed metaclass instance. See NOTES.md's point
-  // 6/7 write-ups.
-  void EcorePackageImpl.eINSTANCE;
   const resourceSet = new ResourceSetImpl();
   resourceSet.getUriConverterRegistry().register(new NodeFileUriConverter());
   registerXmiFormat(resourceSet.getResourceFactoryRegistry());
 
-  const metaSchema = buildEcoreMetaSchema();
-  resourceSet.getPackageRegistry().register(metaSchema.pkg);
-
-  const uri = URI.createFileURI(ecoreFilePath);
-  const resource = await resourceSet.getResource(uri, true);
-  if (!resource) {
-    throw new Error(`Could not load '${ecoreFilePath}'.`);
+  const { ePackage, packages, problems } = await loadEPackage(resourceSet, URI.createFileURI(ecoreFilePath));
+  if (problems.length > 0 || !ePackage) {
+    throw new Error(
+      `Cannot load '${ecoreFilePath}':\n` + problems.map((p) => `  - ${p.uri.toString()}: ${p.message}`).join('\n')
+    );
   }
-  return convertResource(resource, resourceSet, new Map(), []);
+  const cycle = findCycle(ePackage.eResource()!, []);
+  if (cycle) {
+    const files = cycle.map((resource) => resource.getURI().toString()).join(' -> ');
+    throw new Error(`Cyclic references between .ecore files are not supported: ${files}`);
+  }
+  for (const pkg of packages) {
+    for (const classifier of pkg.getEClassifiers()) if (isEClass(classifier)) removeEObjectSuperType(classifier);
+  }
+  return ePackage;
 }
 
-/**
- * Converts the package at the root of `resource`. Every other .ecore file it references is loaded
- * and converted first, so references into it become that package's typed classifiers. Cyclic
- * references between files are not supported.
- */
-async function convertResource(
-  resource: Resource,
-  resourceSet: ResourceSet,
-  converted: Map<Resource, EPackage>,
-  inProgress: Resource[]
-): Promise<EPackage> {
-  const done = converted.get(resource);
-  if (done) return done;
-  const location = resource.getURI().toString();
-  if (inProgress.includes(resource)) {
-    const cycle = [...inProgress, resource].map((r) => r.getURI().toString()).join(' -> ');
-    throw new Error(`Cyclic references between .ecore files are not supported: ${cycle}`);
+function removeEObjectSuperType(eClass: EClass): void {
+  for (const superType of eClass.getESuperTypes().toArray()) {
+    if (isEcoreEObject(superType)) eClass.getESuperTypes().remove(superType);
   }
-
-  const dynamicPkg = resource.getContents().toArray()[0];
-  if (!dynamicPkg) {
-    throw new Error(`'${location}' has no root element - expected a single EPackage.`);
+  for (const generic of eClass.getEGenericSuperTypes().toArray()) {
+    if (isEcoreEObject(generic.getEClassifier())) eClass.getEGenericSuperTypes().remove(generic);
   }
-
-  const foreign = new Map<EObject, EClassifier>();
-  for (const proxy of foreignProxies(dynamicPkg)) {
-    const target = await resourceSet.resolve(proxy).catch((err: unknown) => {
-      throw new Error(
-        `Cannot resolve the classifier reference '${getProxyURI(proxy)?.toString()}': ${(err as Error).message}`,
-        { cause: err }
-      );
-    });
-    const targetResource = target.eResource();
-    const targetPkg = targetResource
-      ? await convertResource(targetResource, resourceSet, converted, [...inProgress, resource])
-      : undefined;
-    const name = target.eClass().getEStructuralFeature('name');
-    const classifier = name && targetPkg?.getEClassifier(target.eGet(name) as string);
-    if (!classifier) {
-      throw new Error(
-        `Cannot resolve the classifier reference '${getProxyURI(proxy)?.toString()}': only classifiers of a referenced package's root are supported.`
-      );
-    }
-    foreign.set(proxy, classifier);
-  }
-
-  const pkg = convertDynamicEcoreToTyped(dynamicPkg, (proxy) => foreign.get(proxy));
-  converted.set(resource, pkg);
-  return pkg;
 }
 
-/** The unresolved references of `root` and its contents that point into another file, not into Ecore. */
-function foreignProxies(root: EObject): Set<EObject> {
-  const ecoreNsURI = EcorePackageImpl.eINSTANCE.getNsURI();
-  const proxies = new Set<EObject>();
-  for (const obj of [root, ...root.eAllContents()]) {
-    for (const feature of obj.eClass().getEAllStructuralFeatures()) {
-      if (!isEReference(feature) || feature.isContainment()) continue;
-      const value = obj.eGet(feature);
-      const values = feature.isMany() ? [...(value as Iterable<EObject>)] : value ? [value as EObject] : [];
-      for (const v of values) {
-        if (v.eIsProxy() && getProxyURI(v)?.trimFragment().toString() !== ecoreNsURI) proxies.add(v);
+function isEcoreEObject(obj: unknown): boolean {
+  return isEClass(obj) && obj.getName() === 'EObject' && isEcoreClassifier(obj);
+}
+
+/** The first cycle of files that refer to each other, reached from `resource` by way of the files `path`. */
+function findCycle(resource: Resource, path: Resource[], done = new Set<Resource>()): Resource[] | undefined {
+  if (path.includes(resource)) return [...path.slice(path.indexOf(resource)), resource];
+  if (done.has(resource)) return undefined;
+  for (const other of filesReferredTo(resource)) {
+    const cycle = findCycle(other, [...path, resource], done);
+    if (cycle) return cycle;
+  }
+  done.add(resource);
+  return undefined;
+}
+
+/** The other files that the objects of `resource` refer to, apart from its annotations. */
+function filesReferredTo(resource: Resource): Set<Resource> {
+  const files = new Set<Resource>();
+  const visit = (object: EObject): void => {
+    if (isEAnnotation(object)) return;
+    for (const reference of object.eClass().getEAllReferences()) {
+      if (reference.isContainment() || reference.isContainer() || reference.isDerived()) continue;
+      for (const target of targetsOf(object, reference)) {
+        const file = target.eResource();
+        if (file && file !== resource && file.getResourceSet() === resource.getResourceSet()) files.add(file);
       }
     }
-  }
-  return proxies;
+    for (const child of object.eContents()) visit(child);
+  };
+  for (const root of resource.getContents()) visit(root);
+  return files;
+}
+
+function targetsOf(object: EObject, reference: EReference): EObject[] {
+  const value = object.eGet(reference);
+  if (reference.isMany()) return [...(value as Iterable<EObject>)];
+  return value ? [value as EObject] : [];
 }

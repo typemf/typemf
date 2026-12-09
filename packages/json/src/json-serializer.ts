@@ -346,7 +346,14 @@ function constructObject(json: Record<string, unknown>, roots: EObject[], ctx: D
         list.add(constructObject(childJson, roots, ctx));
       }
     } else {
-      obj.eSet(feature, constructObject(raw as Record<string, unknown>, roots, ctx));
+      const child = constructObject(raw as Record<string, unknown>, roots, ctx);
+      obj.eSet(feature, child);
+      // After the references of `obj`: one may remove the child, as `eType` does with the
+      // `eGenericType` of a metamodel that has both, as TypeMF saved it before. The child wins, as in XMI.
+      ctx.pendingRefs.push(() => {
+        const owner = child.eContainer();
+        if (obj.eGet(feature) !== child && (!owner || owner === obj)) obj.eSet(feature, child);
+      });
     }
   }
 

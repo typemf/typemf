@@ -247,6 +247,29 @@ describe('generated code for custom getters and setters', () => {
     );
   });
 
+  it('with isSet: eIsSet runs the body (#28)', async () => {
+    const details = `<details key="isSet" value="return this.getRaw() === 'set';"/>`;
+    const xml = model(`
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="raw" eType="#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="plain" eType="#//EString"><eAnnotations source="${FEATURE}">${details}</eAnnotations></eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="tags" upperBound="-1" eType="#//EString"><eAnnotations source="${FEATURE}">${details}</eAnnotations></eStructuralFeatures>`);
+    const { content } = await generated(xml);
+    const impl = content('impl/BoxImpl.ts');
+    const eIsSetBlock = impl.slice(impl.indexOf('eIsSet(feature:'), impl.indexOf('eUnset(feature'));
+    expect(eIsSetBlock.match(/case \d+: \{\s*return this\.getRaw\(\) === 'set';\s*\}/g)).toHaveLength(2);
+    expect(eIsSetBlock).not.toContain('_plain');
+    expect(eIsSetBlock).not.toContain('_tags');
+  });
+
+  it('with get and a field of its own: eBasicSetValue sets the field (#28)', async () => {
+    const xml = model(`
+    <eStructuralFeatures xsi:type="ecore:EReference" name="next" eType="#//Box">${GET_SET('return this._next;', 'this._next = value;')}</eStructuralFeatures>`);
+    const { content } = await generated(xml);
+    const impl = content('impl/BoxImpl.ts');
+    const block = impl.slice(impl.indexOf('eBasicSetValue('), impl.indexOf('eIsSet(feature'));
+    expect(block).toMatch(/case \d+: this\._next = value as Box \| undefined; return;/);
+  });
+
   it('many-valued with get: a cache instead of a field; eIsSet uses size()', async () => {
     const xml = model(`
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="raw" eType="#//EString" upperBound="-1"/>

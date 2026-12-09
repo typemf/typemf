@@ -35,7 +35,7 @@ import { EditHistory } from './edit-history.js';
 import { InstanceDocument } from './instance-document.js';
 import { resolveNewInstanceSpec } from './new-instance-spec-uri.js';
 import { pickRootEClass } from './pick-root-eclass.js';
-import { registerIfNew } from './register-if-new.js';
+import { registerAllIfNew, registerIfNew } from './register-if-new.js';
 import { resolveDocumentIdentity } from './resolve-document-identity.js';
 import { resolveMissingPackages } from './resolve-missing-packages.js';
 import { addRootAsUndoableEdit, isBlankContent, newEcoreRootPackage } from './root-creation.js';
@@ -111,13 +111,14 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
    * cause rather than a simple string-comparison bug.
    */
   private async openNewInstance(uri: vscode.Uri): Promise<InstanceDocument> {
-    const eClass = await resolveNewInstanceSpec(uri, this.runtime);
-    if (!eClass) {
+    const spec = await resolveNewInstanceSpec(uri, this.runtime);
+    if (!spec) {
       throw new Error(
         `'${uri.toString()}' has no new-instance spec in its own fragment - it must be opened via the "TypeMF: New Model Instance" command, not directly.`
       );
     }
 
+    const { eClass, packages } = spec;
     const pkg = eClass.getEPackage();
     const factory = pkg?.getEFactoryInstance();
     if (!pkg || !factory) {
@@ -141,12 +142,14 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
     // statically registered package is already here, so this is a no-op for that case; only the
     // dynamic one actually needed registering at all, and only the first time.
     registerIfNew(this.runtime.packageRegistry, pkg);
+    registerAllIfNew(this.runtime.packageRegistry, packages);
     // Uniform regardless of static/dynamic (the whole point of that framing): every EPackage,
     // generated or dynamically loaded, already has a real, working EFactoryInstance.
     const root = factory.create(eClass);
 
     const documentRegistry = new EPackageRegistryImpl();
     documentRegistry.register(pkg);
+    registerAllIfNew(documentRegistry, packages);
     const resourceSet = new ResourceSetImpl(
       documentRegistry,
       this.runtime.resourceFactoryRegistry,
@@ -203,11 +206,11 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
     }
 
     if (missing.length > 0) {
-      const resolvedMissing = await resolveMissingPackages(missing);
+      const resolvedMissing = await resolveMissingPackages(missing, this.runtime.packageRegistry);
       if (!resolvedMissing) {
         throw new Error(`'${uri.fsPath}': cancelled - not every referenced metamodel was resolved.`);
       }
-      for (const pkg of resolvedMissing.values()) documentRegistry.register(pkg);
+      registerAllIfNew(documentRegistry, resolvedMissing.values());
     }
 
     await resource.load();
@@ -405,7 +408,9 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
     // Also in the shared registry, for the same reason as in openNewInstance: a dynamic package is
     // then found again when the saved file is reopened in this window.
     registerIfNew(this.runtime.packageRegistry, picked.pkg);
+    registerAllIfNew(this.runtime.packageRegistry, picked.packages);
     registerIfNew(documentRegistry, picked.pkg);
+    registerAllIfNew(documentRegistry, picked.packages);
     return factory.create(picked.eClass);
   }
 

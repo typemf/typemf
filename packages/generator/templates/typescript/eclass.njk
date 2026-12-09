@@ -512,7 +512,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     const featureId = typeof feature === 'number' ? feature : this.eDerivedStructuralFeatureID(feature);
     switch (featureId) {
 {% for feature in singleValuedFeatures(features) %}
-{% if not featureGetter(feature) %}
+{% if not featureGetter(feature) or customBodyNeedsOwnField(feature) %}
 {# With a default, `null` is `undefined`, as in dynamic objects; an enum then holds its default, as
    in EMF. -#}
 {% set default = attributeDefault(feature, eClass) %}
@@ -561,7 +561,12 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
     switch (this.eDerivedStructuralFeatureID(feature)) {
 {% for feature in features %}
 {% set default = attributeDefault(feature, eClass) %}
-{% if feature.isMany() %}
+{% if featureIsSet(feature) %}
+{% set _featureImports = registerBodyImports(feature) %}
+      case {{ classFeatureID(eClass, feature) }}: {
+        {{ featureIsSet(feature) | indent(8) }}
+      }
+{% elif feature.isMany() %}
 {% if featureGetter(feature) %}
       {#- No cache field to check (see the field-declaration block above) - call the getter
           and apply the SAME "not empty" test the field-backed shape below uses. #}

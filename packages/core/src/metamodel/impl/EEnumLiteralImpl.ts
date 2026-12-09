@@ -142,6 +142,9 @@ export class EEnumLiteralImpl extends ENamedElementImpl implements EEnumLiteral 
       case 3:
         this._instance = value as EEnumerator | undefined;
         return;
+      case 4:
+        this._literal = value as string | undefined;
+        return;
       case 5:
         this._eEnum = value as EEnum | undefined;
         return;

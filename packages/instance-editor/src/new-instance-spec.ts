@@ -46,7 +46,7 @@ export function encodeDynamicSpec(eClass: EClass, ecoreFilePath: string): Encode
 export async function resolveNewInstanceSpec(
   uri: { fragment: string | undefined },
   runtime: TypeMfRuntimeApi
-): Promise<EClass | undefined> {
+): Promise<{ eClass: EClass; packages: EPackage[] } | undefined> {
   const raw = uri.fragment;
   if (!raw) return undefined;
 
@@ -60,10 +60,11 @@ export async function resolveNewInstanceSpec(
   if (encoded.mode === 'static') {
     const pkg = runtime.packageRegistry.getPackage(encoded.nsURI);
     const classifier = pkg?.getEClassifier(encoded.className);
-    return isEClass(classifier) ? classifier : undefined;
+    return pkg && isEClass(classifier) ? { eClass: classifier, packages: [pkg] } : undefined;
   }
 
-  const pkg = await loadLocalEcorePackage({ fsPath: encoded.ecoreFilePath });
-  const classifier = pkg.getEClassifier(encoded.className);
-  return isEClass(classifier) ? classifier : undefined;
+  const file = { fsPath: encoded.ecoreFilePath };
+  const { ePackage, packages } = await loadLocalEcorePackage(file, runtime.packageRegistry);
+  const classifier = ePackage.getEClassifier(encoded.className);
+  return isEClass(classifier) ? { eClass: classifier, packages } : undefined;
 }

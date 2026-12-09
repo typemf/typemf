@@ -41,7 +41,8 @@ describe('resolveNewInstanceSpec', () => {
     const fragment = JSON.stringify(encodeStaticSpec(bookClass, pkg));
 
     const resolved = await resolveNewInstanceSpec({ fragment }, fakeRuntime(registry));
-    expect(resolved).toBe(bookClass);
+    expect(resolved?.packages).toEqual([pkg]);
+    expect(resolved?.eClass).toBe(bookClass);
   });
 
   it('static mode: returns undefined when the package is not registered', async () => {
@@ -71,8 +72,8 @@ describe('resolveNewInstanceSpec', () => {
       const fragment = JSON.stringify(encodeDynamicSpec(placeholderClass, filePath));
 
       const resolved = await resolveNewInstanceSpec({ fragment }, fakeRuntime(new EPackageRegistryImpl()));
-      expect(resolved?.getName()).toBe('Book');
-      expect(resolved).not.toBe(placeholderClass); // reloaded, not the same object
+      expect(resolved?.eClass.getName()).toBe('Book');
+      expect(resolved?.eClass).not.toBe(placeholderClass); // reloaded, not the same object
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -99,6 +100,6 @@ describe('resolveNewInstanceSpec', () => {
 
     const fragment = JSON.stringify(encodeStaticSpec(epackageClass, pkg));
     const resolved = await resolveNewInstanceSpec({ fragment }, fakeRuntime(registry));
-    expect(resolved).toBe(epackageClass);
+    expect(resolved?.eClass).toBe(epackageClass);
   });
 });

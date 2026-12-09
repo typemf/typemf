@@ -4,6 +4,12 @@ import { EPackageDescriptor, EPackageRegistry } from './epackage-registry.js';
 export class EPackageRegistryImpl implements EPackageRegistry {
   private readonly entries = new Map<string, EPackage | EPackageDescriptor>();
 
+  /**
+   * @param delegate where packages are looked up that are not registered here, as in EMF; nothing is
+   *   registered there.
+   */
+  constructor(private readonly delegate?: EPackageRegistry) {}
+
   register(pkg: EPackage): void {
     const nsURI = pkg.getNsURI();
     if (!nsURI) {
@@ -24,7 +30,7 @@ export class EPackageRegistryImpl implements EPackageRegistry {
   }
 
   getPackage(nsURI: string): EPackage | undefined {
-    const entry = this.entries.get(nsURI);
+    const entry = this.entries.get(nsURI) ?? this.delegate?.getPackage(nsURI);
     if (typeof entry !== 'function') return entry;
     const pkg = entry();
     if (pkg.getNsURI() !== nsURI) {
@@ -35,10 +41,12 @@ export class EPackageRegistryImpl implements EPackageRegistry {
   }
 
   containsPackage(nsURI: string): boolean {
-    return this.entries.has(nsURI);
+    return this.entries.has(nsURI) || (this.delegate?.containsPackage(nsURI) ?? false);
   }
 
+  /** The packages of this registry and of its delegate; unlike EMF's `keySet()`, which lists its own only. */
   getAllPackages(): EPackage[] {
-    return [...this.entries.keys()].map((nsURI) => this.getPackage(nsURI)!);
+    const inherited = this.delegate?.getAllPackages().filter((pkg) => !this.entries.has(pkg.getNsURI() ?? '')) ?? [];
+    return [...inherited, ...[...this.entries.keys()].map((nsURI) => this.getPackage(nsURI)!)];
   }
 }

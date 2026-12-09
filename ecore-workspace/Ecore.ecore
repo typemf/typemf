@@ -954,7 +954,9 @@
         <details key="suppressedUnsetVisibility" value="true"/>
       </eAnnotations>
       <eAnnotations source="https://typemf.dev/generator/feature">
-        <details key="set" value="const oldValue = this._eType;&#10;const wasSet = this._eType !== undefined;&#10;this._eType = value;&#10;this._eGenericType = undefined;&#10;this.eDidAdd(undefined, value);&#10;const feature = getEcorePackageRef().getETypedElement_EType();&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });"/>
+        <details key="get" value="const rawType = this._eGenericType?.getERawType();&#10;// With a generic type, `_eType` is only set once `ResourceSet.resolveFeature` has found what the raw type is a proxy for.&#10;return rawType === undefined || (rawType.eIsProxy() &amp;&amp; this._eType !== undefined) ? this._eType : rawType;"/>
+        <details key="isSet" value="const genericType = this._eGenericType;&#10;if (genericType === undefined) return this._eType !== undefined;&#10;return genericType.getETypeParameter() === undefined &amp;&amp; genericType.getETypeArguments().isEmpty();"/>
+        <details key="set" value="const feature = getEcorePackageRef().getETypedElement_EType();&#10;const oldValue = this.getEType();&#10;const wasSet = this.eIsSet(feature);&#10;this._eType = value;&#10;this._eGenericType = undefined;&#10;this.eDidAdd(undefined, value);&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });"/>
         <details key="unset" value="this.setEType(undefined);"/>
       </eAnnotations>
     </eStructuralFeatures>
@@ -968,7 +970,8 @@
         <details key="suppressedUnsetVisibility" value="true"/>
       </eAnnotations>
       <eAnnotations source="https://typemf.dev/generator/feature">
-        <details key="set" value="const feature = getEcorePackageRef().getETypedElement_EGenericType();&#10;const oldValue = this.eGet(feature);&#10;const wasSet = this.eIsSet(feature);&#10;this.eBasicSetValue(feature, value);&#10;this.eDidRemove(feature, oldValue);&#10;this.eDidAdd(feature, value);&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });&#10;const oldEType = this._eType;&#10;const eTypeWasSet = oldEType !== undefined;&#10;this._eType = value?.getERawType();&#10;const eTypeFeature = getEcorePackageRef().getETypedElement_EType();&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature: eTypeFeature, oldValue: oldEType, newValue: this._eType, position: undefined, wasSet: eTypeWasSet });"/>
+        <details key="isSet" value="const genericType = this._eGenericType;&#10;return genericType !== undefined &amp;&amp; !(genericType.getETypeParameter() === undefined &amp;&amp; genericType.getETypeArguments().isEmpty());"/>
+        <details key="set" value="const feature = getEcorePackageRef().getETypedElement_EGenericType();&#10;const eTypeFeature = getEcorePackageRef().getETypedElement_EType();&#10;const oldValue = this.eGet(feature);&#10;const wasSet = this.eIsSet(feature);&#10;const oldEType = this.getEType();&#10;const eTypeWasSet = this.eIsSet(eTypeFeature);&#10;this.eBasicSetValue(feature, value);&#10;this.eDidRemove(feature, oldValue);&#10;this.eDidAdd(feature, value);&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });&#10;this._eType = undefined;&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature: eTypeFeature, oldValue: oldEType, newValue: this.getEType(), position: undefined, wasSet: eTypeWasSet });"/>
         <details key="unset" value="this.setEGenericType(undefined);"/>
       </eAnnotations>
     </eStructuralFeatures>
@@ -1270,10 +1273,10 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="eRawType" lowerBound="1"
         eType="#//EClassifier" changeable="false" transient="true" derived="true">
       <eAnnotations source="https://typemf.dev/generator">
-        <details key="documentation" value="The classifier this type erases to: its classifier, else the first bound of its type parameter, else its upper bound, else `EJavaObject`."/>
+        <details key="documentation" value="The classifier this type erases to: its classifier, else the first suitable bound of its type parameter (for a reference a class, for an attribute a data type), else its upper bound. Without one it is `EObject` for the type parameter of a reference, and `EJavaObject` otherwise."/>
       </eAnnotations>
         <eAnnotations source="https://typemf.dev/generator/feature">
-          <details key="get" value="if (this.getEClassifier() !== undefined) return this.getEClassifier();&#10;const typeParameter = this.getETypeParameter();&#10;if (typeParameter !== undefined &amp;&amp; !typeParameter.getEBounds().isEmpty()) {&#10;  const bound = typeParameter.getEBounds().get(0);&#10;  return bound.getERawType();&#10;}&#10;const upperBound = this.getEUpperBound();&#10;if (upperBound !== undefined) return upperBound.getERawType();&#10;return getEcorePackageRef().getEJavaObject();"/>
+          <details key="get" value="if (this.getEClassifier() !== undefined) return this.getEClassifier();&#10;const ecore = getEcorePackageRef();&#10;const typeParameter = this.getETypeParameter();&#10;if (typeParameter !== undefined) {&#10;  const container = this.eContainer();&#10;  const needsClass = ecore.getEReference().isInstance(container) || ecore.getEClass().isInstance(container);&#10;  const needed = needsClass ? ecore.getEClass() : ecore.getEAttribute().isInstance(container) ? ecore.getEDataType() : ecore.getEClassifier();&#10;  for (const bound of typeParameter.getEBounds()) {&#10;    const rawType = bound.getERawType();&#10;    if (needed.isInstance(rawType)) return rawType;&#10;  }&#10;  return needsClass ? ecore.getEObject() : ecore.getEJavaObject();&#10;}&#10;const upperBound = this.getEUpperBound();&#10;if (upperBound !== undefined) return upperBound.getERawType();&#10;return ecore.getEJavaObject();"/>
         </eAnnotations>
     </eStructuralFeatures>
     <eStructuralFeatures xsi:type="ecore:EReference" name="eLowerBound" eType="#//EGenericType"
@@ -1287,10 +1290,32 @@
       <eAnnotations source="https://typemf.dev/generator">
         <details key="documentation" value="The type parameter this type refers to, if any."/>
       </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/feature">
+        <details key="set" value="const ecore = getEcorePackageRef();&#10;const feature = ecore.getEGenericType_ETypeParameter();&#10;const oldValue = this._eTypeParameter;&#10;const wasSet = this.eIsSet(feature);&#10;// `eType` follows the generic type of a typed element, as in EMF (`EGenericTypeImpl.setERawType`).&#10;const container = this.eContainer();&#10;const typedElement = isETypedElement(container) &amp;&amp; container.getEGenericType() === this &amp;&amp; container instanceof EObjectImpl ? container : undefined;&#10;const eTypeFeature = ecore.getETypedElement_EType();&#10;const oldEType = typedElement?.getEType();&#10;const eTypeWasSet = typedElement?.eIsSet(eTypeFeature) ?? false;&#10;this.eBasicSetValue(feature, value);&#10;if (oldValue !== value) {&#10;  this.eDidRemove(feature, oldValue);&#10;  this.eDidAdd(feature, value);&#10;}&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });&#10;if (typedElement) {&#10;  // A target that `ResourceSet.resolveFeature` found for the old type no longer holds.&#10;  typedElement.eBasicSetValue(eTypeFeature, undefined);&#10;  handOverNotification({ eventType: 'SET', notifier: typedElement, feature: eTypeFeature, oldValue: oldEType, newValue: typedElement.getEType(), position: undefined, wasSet: eTypeWasSet });&#10;}"/>
+      </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/import">
+        <details key="type" value="isETypedElement"/>
+        <details key="internal-from" value="./util/EcoreTypeGuards.js"/>
+      </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/import">
+        <details key="type" value="handOverNotification"/>
+        <details key="internal-from" value="./impl/NotificationChain.js"/>
+      </eAnnotations>
     </eStructuralFeatures>
     <eStructuralFeatures xsi:type="ecore:EReference" name="eClassifier" eType="#//EClassifier">
       <eAnnotations source="https://typemf.dev/generator">
         <details key="documentation" value="The classifier this type refers to, if any."/>
+      </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/feature">
+        <details key="set" value="const ecore = getEcorePackageRef();&#10;const feature = ecore.getEGenericType_EClassifier();&#10;const oldValue = this._eClassifier;&#10;const wasSet = this.eIsSet(feature);&#10;// `eType` follows the generic type of a typed element, as in EMF (`EGenericTypeImpl.setERawType`).&#10;const container = this.eContainer();&#10;const typedElement = isETypedElement(container) &amp;&amp; container.getEGenericType() === this &amp;&amp; container instanceof EObjectImpl ? container : undefined;&#10;const eTypeFeature = ecore.getETypedElement_EType();&#10;const oldEType = typedElement?.getEType();&#10;const eTypeWasSet = typedElement?.eIsSet(eTypeFeature) ?? false;&#10;this.eBasicSetValue(feature, value);&#10;if (oldValue !== value) {&#10;  this.eDidRemove(feature, oldValue);&#10;  this.eDidAdd(feature, value);&#10;}&#10;this.eAddNotification({ eventType: 'SET', notifier: this, feature, oldValue, newValue: value, position: undefined, wasSet });&#10;if (typedElement) {&#10;  // A target that `ResourceSet.resolveFeature` found for the old type no longer holds.&#10;  typedElement.eBasicSetValue(eTypeFeature, undefined);&#10;  handOverNotification({ eventType: 'SET', notifier: typedElement, feature: eTypeFeature, oldValue: oldEType, newValue: typedElement.getEType(), position: undefined, wasSet: eTypeWasSet });&#10;}"/>
+      </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/import">
+        <details key="type" value="isETypedElement"/>
+        <details key="internal-from" value="./util/EcoreTypeGuards.js"/>
+      </eAnnotations>
+      <eAnnotations source="https://typemf.dev/generator/import">
+        <details key="type" value="handOverNotification"/>
+        <details key="internal-from" value="./impl/NotificationChain.js"/>
       </eAnnotations>
     </eStructuralFeatures>
   </eClassifiers>

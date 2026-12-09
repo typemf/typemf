@@ -1,4 +1,5 @@
 import { EPackage, EPackageRegistry, Resource, ResourceSet, URI } from '@typemf/core';
+import { registerIfNew } from './register-if-new.js';
 
 /**
  * Asks for the packages no registry provides, as resolveMissingPackages does: their packages by
@@ -35,7 +36,7 @@ export async function loadReferencedFile(
         if (!existing) resourceSet.removeResource(resource);
         return undefined;
       }
-      for (const pkg of resolved.values()) resourceSet.getPackageRegistry().register(pkg);
+      for (const pkg of resolved.values()) registerIfNew(resourceSet.getPackageRegistry(), pkg);
     }
     await resource.load();
     return resource;

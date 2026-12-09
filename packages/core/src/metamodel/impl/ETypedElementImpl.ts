@@ -60,18 +60,21 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   isRequired(): boolean {
     return this.getLowerBound() >= 1;
   }
+
   getEType(): EClassifier | undefined {
-    return this._eType;
+    const rawType = this._eGenericType?.getERawType();
+    // With a generic type, `_eType` is only set once `ResourceSet.resolveFeature` has found what the raw type is a proxy for.
+    return rawType === undefined || (rawType.eIsProxy() && this._eType !== undefined) ? this._eType : rawType;
   }
 
   setEType(value: EClassifier | undefined): void {
     EObjectImpl.eRunInChain(() => {
-      const oldValue = this._eType;
-      const wasSet = this._eType !== undefined;
+      const feature = getEcorePackageRef().getETypedElement_EType();
+      const oldValue = this.getEType();
+      const wasSet = this.eIsSet(feature);
       this._eType = value;
       this._eGenericType = undefined;
       this.eDidAdd(undefined, value);
-      const feature = getEcorePackageRef().getETypedElement_EType();
       this.eAddNotification({
         eventType: 'SET',
         notifier: this,
@@ -90,8 +93,11 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
   setEGenericType(value: EGenericType | undefined): void {
     EObjectImpl.eRunInChain(() => {
       const feature = getEcorePackageRef().getETypedElement_EGenericType();
+      const eTypeFeature = getEcorePackageRef().getETypedElement_EType();
       const oldValue = this.eGet(feature);
       const wasSet = this.eIsSet(feature);
+      const oldEType = this.getEType();
+      const eTypeWasSet = this.eIsSet(eTypeFeature);
       this.eBasicSetValue(feature, value);
       this.eDidRemove(feature, oldValue);
       this.eDidAdd(feature, value);
@@ -104,16 +110,13 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
         position: undefined,
         wasSet,
       });
-      const oldEType = this._eType;
-      const eTypeWasSet = oldEType !== undefined;
-      this._eType = value?.getERawType();
-      const eTypeFeature = getEcorePackageRef().getETypedElement_EType();
+      this._eType = undefined;
       this.eAddNotification({
         eventType: 'SET',
         notifier: this,
         feature: eTypeFeature,
         oldValue: oldEType,
-        newValue: this._eType,
+        newValue: this.getEType(),
         position: undefined,
         wasSet: eTypeWasSet,
       });
@@ -136,8 +139,9 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
 
       case 7:
         return this.isRequired();
+
       case 8:
-        return this._eType;
+        return this.getEType();
       case 9:
         return this._eGenericType;
       default:
@@ -291,11 +295,18 @@ export class ETypedElementImpl extends ENamedElementImpl implements ETypedElemen
         return this._many !== false;
       case 7:
         return this._required !== false;
-
-      case 8:
-        return this._eType !== undefined;
-      case 9:
-        return this._eGenericType !== undefined;
+      case 8: {
+        const genericType = this._eGenericType;
+        if (genericType === undefined) return this._eType !== undefined;
+        return genericType.getETypeParameter() === undefined && genericType.getETypeArguments().isEmpty();
+      }
+      case 9: {
+        const genericType = this._eGenericType;
+        return (
+          genericType !== undefined &&
+          !(genericType.getETypeParameter() === undefined && genericType.getETypeArguments().isEmpty())
+        );
+      }
       default:
         return super.eIsSet(feature);
     }
