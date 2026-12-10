@@ -7,6 +7,7 @@ import { loadEcorePackage } from '../ecore-loader.js';
 import { generate } from '../generate.js';
 import { GeneratedFile } from '../generated-file.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
+import { ecoreFile, ESTRING, generatePackages, packageOf, same } from './generated-packages.js';
 
 const SHAPES = `<?xml version="1.0" encoding="UTF-8"?>
 <ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
@@ -98,14 +99,20 @@ describe('references to classifiers of another .ecore file', () => {
     );
   });
 
-  it('rejects a supertype from another package', async () => {
+  it('imports a supertype from another package like a reference type (#36)', async () => {
     await writeFile(
       join(dir, 'drawing.ecore'),
       DRAWING.replace('name="Canvas">', 'name="Canvas" eSuperTypes="shapes.ecore#//Shape">'),
       'utf-8'
     );
-    await expect(generateFile('drawing', { [SHAPES_NS_URI]: '../shapes' })).rejects.toThrow(
-      'Canvas: the supertype Shape belongs to another package, which is not supported yet'
+    const files = await generateFile('drawing', { [SHAPES_NS_URI]: '../shapes' });
+    expect(content(files, 'types/Canvas.ts')).toContain('export interface Canvas extends Shape {');
+    const impl = content(files, 'impl/CanvasImpl.ts');
+    expect(impl).toContain("import { ShapeImpl } from '../../shapes/impl/ShapeImpl.js';");
+    expect(impl).toContain('export class CanvasImpl extends ShapeImpl implements Canvas {');
+    const fromModule = await generateFile('drawing', { [SHAPES_NS_URI]: '@acme/shapes' });
+    expect(content(fromModule, 'impl/CanvasImpl.ts')).toMatch(
+      /import \{[^}]*\bShapeImpl\b[^}]*\} from '@acme\/shapes';/
     );
   });
 
@@ -137,17 +144,6 @@ describe('references to classifiers of another .ecore file', () => {
     expect(canvas.eIsSet(drawingPkg.getCanvas_Color())).toBe(false);
   });
 });
-
-const ecoreFile = (name: string, body: string) => `<?xml version="1.0" encoding="UTF-8"?>
-<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
-    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore"
-    name="${name}" nsURI="https://typemf.dev/test/${name}" nsPrefix="${name}">
-${body}
-</ecore:EPackage>
-`;
-
-const ESTRING = 'ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString';
 
 /** `a.ecore` and `b.ecore` refer to each other, by type, opposite, key and container (#37). */
 const CYCLE_A = ecoreFile(
@@ -182,64 +178,7 @@ describe('.ecore files that refer to each other (#37)', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  /**
-   * Writes the `.ecore` files `models` (name → content), generates each one with a `package-imports`
-   * entry for every other, type-checks the TypeScript and writes the transpiled JavaScript into
-   * `copies` folders, so that each copy has its own module instances. Returns the copies' folders.
-   */
-  async function generateAll(models: Record<string, string>, copies: string[]): Promise<string[]> {
-    const names = Object.keys(models);
-    for (const name of names) await writeFile(join(dir, `${name}.ecore`), models[name]!, 'utf-8');
-    const tsPaths: string[] = [];
-    const generated = new Map<string, GeneratedFile[]>();
-    for (const name of names) {
-      const imports = Object.fromEntries(
-        names.filter((other) => other !== name).map((other) => [`https://typemf.dev/test/${other}`, `../${other}`])
-      );
-      const files = generate(await loadEcorePackage(join(dir, `${name}.ecore`)), typescriptTemplateSet, {
-        'package-imports': imports,
-      });
-      generated.set(name, files);
-      for (const file of files) {
-        const path = join(dir, 'ts', name, file.path);
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, file.content, 'utf-8');
-        tsPaths.push(path);
-      }
-    }
-    const program = ts.createProgram(tsPaths, {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      skipLibCheck: true,
-      noEmit: true,
-    });
-    expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
-      []
-    );
-    for (const copy of copies) {
-      for (const [name, files] of generated) {
-        for (const file of files) {
-          const path = join(dir, copy, name, file.path.replace(/\.ts$/, '.js'));
-          await mkdir(dirname(path), { recursive: true });
-          const { outputText } = ts.transpileModule(file.content, {
-            compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-          });
-          await writeFile(path, outputText, 'utf-8');
-        }
-      }
-    }
-    return copies.map((copy) => join(dir, copy));
-  }
-
-  /** `toBe` for Ecore objects: a failure names the check instead of printing the metamodel. */
-  const same = (actual: unknown, expected: unknown, what: string) => expect(actual === expected, what).toBe(true);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the generated package's class, loaded at run time
-  const packageOf = async (folder: string, name: string): Promise<any> => {
-    const className = `${name.toUpperCase()}PackageImpl`;
-    return (await import(join(folder, name, 'impl', `${className}.js`)))[className];
-  };
+  const generateAll = (models: Record<string, string>, copies: string[]) => generatePackages(dir, models, copies);
 
   it('generates two files that refer to each other, usable in either order', async () => {
     const [aFirst, bFirst] = await generateAll({ a: CYCLE_A, b: CYCLE_B }, ['js-a-first', 'js-b-first']);

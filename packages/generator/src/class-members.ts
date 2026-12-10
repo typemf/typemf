@@ -17,6 +17,7 @@ import {
   isClassifierDerived,
   isEClass,
   isEcoreClassifier,
+  isEcoreEObject,
   isEcorePackage,
   isEDataType,
   isEnumWithValue,
@@ -31,8 +32,10 @@ import {
   OperationImplementation,
   resolveDataTypeTs,
   superType,
+  typeParameterCount,
   ucfirst,
 } from './typescript-filters.js';
+import { isExternal } from './generation-context.js';
 
 /**
  * A method in the generated interface of `owner`: a feature's getter or setter, or an operation; or
@@ -90,6 +93,8 @@ function hasSetterMember(feature: EStructuralFeature): boolean {
 
 /** The members `eClass` itself declares. */
 function ownMembers(eClass: EClass): Member[] {
+  // Ecore's EObject of another package, an explicit supertype: core's EObject declares its methods.
+  if (isEcoreEObject(eClass) && isExternal(eClass)) return [];
   const className = eClass.getName()!;
   const members: Member[] = [];
   for (const feature of eClass.getEStructuralFeatures()) {
@@ -133,7 +138,7 @@ function typeKey(classifier: EClassifier | undefined, genericType: EGenericType 
   const base = isEDataType(classifier)
     ? resolveDataTypeTs(classifier).text
     : `${classifier.getEPackage()?.getNsURI()}#${classifier.getName()}`;
-  const parameterCount = classifier.getETypeParameters().size();
+  const parameterCount = typeParameterCount(classifier);
   if (parameterCount === 0) return base;
   const given = genericType?.getETypeArguments().toArray() ?? [];
   const args = Array.from({ length: parameterCount }, (_, i) => {

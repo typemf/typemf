@@ -5,6 +5,11 @@ export type ImportLocation = 'root' | 'types' | 'impl' | 'util';
 export interface ImportEntry {
   /** The identifier as it appears in generated code. */
   name: string;
+  /**
+   * The name the module exports, if the generated code uses another one: the import then reads
+   * `import { Module as Base_Module }` (a class of another package whose name is taken).
+   */
+  exportName?: string;
   /** Which conceptual folder this name's own generated file lives in. */
   location: ImportLocation;
   /** File base name (no extension), if different from `name` - e.g. "Ids" and "EcorePackage" both come from the same file, "EcorePackage.js". */
@@ -73,7 +78,11 @@ export class ImportCollector {
   add(entry: ImportEntry): void {
     const variants = this.entries.get(entry.name) ?? [];
     const sameSource = variants.findIndex(
-      (v) => v.location === entry.location && (v.file ?? v.name) === (entry.file ?? entry.name) && v.from === entry.from
+      (v) =>
+        v.location === entry.location &&
+        (v.file ?? v.name) === (entry.file ?? entry.name) &&
+        v.from === entry.from &&
+        v.exportName === entry.exportName
     );
     if (sameSource >= 0) {
       // Same source, different `foundational`: both resolve identically
@@ -118,7 +127,9 @@ export class ImportCollector {
       // extension is not significant (a datatype annotation's
       // an annotation's import path is used exactly as written, generated
       // paths always carry ".js").
-      const distinct = new Set(resolved.map((r) => r.specifier.replace(/\.(js|ts)$/, '')));
+      const distinct = new Set(
+        resolved.map((r) => `${r.specifier.replace(/\.(js|ts)$/, '')}#${r.entry.exportName ?? name}`)
+      );
       if (distinct.size > 1) {
         throw new Error(
           `Import collision while generating: "${name}" was requested from ` +
@@ -127,8 +138,10 @@ export class ImportCollector {
       }
       // An explicitly requested spelling (an annotation's own path) wins over a generated one.
       const chosen = resolved.find((r) => r.entry.from !== undefined) ?? resolved[0]!;
-      if (chosen.core) corePackageNames.push(name);
-      else addToGroup(chosen.key, chosen.specifier, name);
+      const exportName = chosen.entry.exportName;
+      const imported = exportName !== undefined && exportName !== name ? `${exportName} as ${name}` : name;
+      if (chosen.core) corePackageNames.push(imported);
+      else addToGroup(chosen.key, chosen.specifier, imported);
     }
 
     const lines: string[] = [];

@@ -323,7 +323,7 @@ describe('loadEcorePackage - what it passes on to the generator (#28)', () => {
     expect(content('impl/FunctionImpl.ts')).toContain('extends ComponentImpl');
   });
 
-  it("leaves out Ecore's EObject as a generic supertype", async () => {
+  it("keeps Ecore's EObject as a generic supertype, as EMF (#36)", async () => {
     const path = await write(
       'a',
       `<eClassifiers xsi:type="ecore:EClass" name="A"><eGenericSuperTypes eClassifier="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"/></eClassifiers>`
@@ -331,8 +331,17 @@ describe('loadEcorePackage - what it passes on to the generator (#28)', () => {
 
     const pkg = await loadEcorePackage(path);
 
-    expect((pkg.getEClassifier('A') as EClass).getEAllSuperTypes().isEmpty()).toBe(true);
-    expect(() => generate(pkg, typescriptTemplateSet, {})).not.toThrow();
+    const a = pkg.getEClassifier('A') as EClass;
+    expect(
+      a
+        .getESuperTypes()
+        .toArray()
+        .map((c) => c.getName())
+    ).toEqual(['EObject']);
+    const files = generate(pkg, typescriptTemplateSet, {});
+    const content = (name: string) => files.find((f) => f.path.endsWith(name))!.content;
+    expect(content('types/A.ts')).toContain('export interface A extends EObject {');
+    expect(content('impl/AImpl.ts')).toContain('export class AImpl extends EObjectImpl implements A {');
   });
 
   it('generates code that compiles for a type parameter bound by a class with type parameters', async () => {
