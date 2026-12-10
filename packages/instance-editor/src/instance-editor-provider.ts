@@ -1,12 +1,4 @@
-import {
-  EClass,
-  EcorePackageImpl,
-  EObject,
-  EPackageRegistryImpl,
-  isEPackage,
-  ResourceSetImpl,
-  URI,
-} from '@typemf/core';
+import { EClass, EcorePackageImpl, EObject, EPackageRegistryImpl, ResourceSetImpl, URI } from '@typemf/core';
 import type { TypeMfRuntimeApi } from '@typemf/vscode-runtime';
 import { basename } from 'node:path/posix';
 import * as vscode from 'vscode';
@@ -33,6 +25,7 @@ import {
 } from './host-message-protocol.js';
 import { EditHistory } from './edit-history.js';
 import { InstanceDocument } from './instance-document.js';
+import { setFactoryOfLoadedRoot } from './loaded-root-factory.js';
 import { resolveNewInstanceSpec } from './new-instance-spec-uri.js';
 import { pickRootEClass } from './pick-root-eclass.js';
 import { registerAllIfNew, registerIfNew } from './register-if-new.js';
@@ -216,27 +209,10 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
     await resource.load();
     if (restoringFromBackup) resource.setURI(identityUri);
 
-    // When the loaded root is itself an EPackage (a .ecore file, e.g. Ecore.ecore itself) whose
-    // own nsURI matches an already-registered, real package, give the root that same real
-    // factory rather than leaving it with none. This isn't about the root's own construction (its
-    // own classifiers were already constructed via the real factory, since their own eClass -
-    // "EClass", "EAttribute", ... - is that already-registered package's own, always real) - it's
-    // about a real, confirmed cascade this fixes: the webview's own eagerness rule (see
-    // SnapshotSerializer's needsEagerOwnFeatures) checks a classifier's *containing package's*
-    // factory to decide whether that classifier needs its own structural references resolved
-    // eagerly. Without this, every one of Ecore.ecore's own ~20+ classifiers (contained by this
-    // freshly-loaded root, which had no factory of its own) looked exactly like the genuinely
-    // dynamic case that rule exists for, triggering a cascading, sequential storm of real round
-    // trips for a file that should have stayed almost entirely well-known and local.
-    const root = resource.getContents().isEmpty() ? undefined : resource.getContents().get(0);
-    if (isEPackage(root) && !root.getEFactoryInstance()) {
-      const knownNsURI = root.getNsURI();
-      const known = knownNsURI ? documentRegistry.getPackage(knownNsURI) : undefined;
-      const knownFactory = known?.getEFactoryInstance();
-      if (known && known !== root && knownFactory) {
-        root.setEFactoryInstance(knownFactory);
-      }
-    }
+    setFactoryOfLoadedRoot(
+      resource.getContents().isEmpty() ? undefined : resource.getContents().get(0),
+      documentRegistry
+    );
 
     const document = new InstanceDocument(uri, resourceSet, resource, this.runtime.packageRegistry);
     // A restored backup already differs from the file on disk.
@@ -547,6 +523,10 @@ export class InstanceEditorProvider implements vscode.CustomEditorProvider<Insta
    */
   private async reloadFromDisk(document: InstanceDocument): Promise<void> {
     await document.resource.load();
+    setFactoryOfLoadedRoot(
+      document.resource.getContents().isEmpty() ? undefined : document.resource.getContents().get(0),
+      document.resourceSet.getPackageRegistry()
+    );
     document.objectIds.clear();
     document.proxies = document.newProxyResolutions();
     document.generation++;
