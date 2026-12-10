@@ -97,6 +97,120 @@ describe('the model of #30', () => {
   });
 });
 
+/** A data type `name` with the Java class `javaClass` and the TypeScript type `type`. */
+const dataType = (name: string, javaClass: string, type: string) =>
+  `<eClassifiers xsi:type="ecore:EDataType" name="${name}" instanceClassName="${javaClass}"><eAnnotations source="https://typemf.dev/generator"><details key="type" value="${type}"/></eAnnotations></eClassifiers>`;
+const REQ = 'lowerBound="1"';
+
+describe('the model of #130', () => {
+  const { create, content, typeErrors } = generated(
+    dataType('Number', 'java.lang.Number', 'number'),
+    eClass('NumberLiteral', op('getValue', 'Number', { flags: REQ })),
+    eClass(
+      'IntegerLiteral extends NumberLiteral',
+      attribute('literal', '!EInt'),
+      op('getValue', 'Number', { flags: REQ, body: 'return this.getLiteral();' })
+    ),
+    eClass(
+      'RealLiteral extends NumberLiteral',
+      attribute('literal', '!EDouble'),
+      op('getValue', '!EDoubleObject', { flags: REQ, body: 'return this.getLiteral();' })
+    )
+  );
+
+  it('type-checks', () => expect(typeErrors()).toBe(''));
+
+  it('redefines the operation with a narrower data type', () => {
+    const real = create('RealLiteral');
+    real.setLiteral(1.5);
+    expect(real.getValue()).toBe(1.5);
+    const integer = create('IntegerLiteral');
+    integer.setLiteral(2);
+    expect(integer.getValue()).toBe(2);
+    expect(content('types/RealLiteral.ts')).toContain('getValue(): number;');
+  });
+});
+
+describe('data types as return types (#130)', () => {
+  const { create, content, typeErrors } = generated(
+    dataType('Number', 'java.lang.Number', 'number'),
+    eClass(
+      'Values',
+      op('required', '!EDoubleObject', { flags: REQ, body: 'return 1;' }),
+      `<eOperations name="annotated" ${eType('!EDoubleObject')}><eAnnotations source="https://typemf.dev/generator"><details key="body" value="return 1;"/><details key="required" value="true"/></eAnnotations></eOperations>`,
+      op('optional', '!EDoubleObject', { body: 'return undefined;' }),
+      attribute('stored', '!EDoubleObject', REQ)
+    ),
+    eClass('NumberLiteral', op('getValue', 'Number', { flags: REQ })),
+    eClass('Stored extends NumberLiteral', attribute('value', '!EDouble')),
+    eClass('WithoutBody extends NumberLiteral', op('getValue', '!EDoubleObject', { flags: REQ })),
+    eClass('Boxed', op('amount', '!EDoubleObject', { body: 'return undefined;' })),
+    eClass('Primitive extends Boxed', op('amount', '!EDouble', { body: 'return 2;' })),
+    eClass('NumberWithBody', op('getValue', 'Number', { flags: REQ, body: 'return 0;' })),
+    eClass('RealSource', op('getValue', '!EDoubleObject', { flags: REQ })),
+    eClass('Both extends NumberLiteral, RealSource'),
+    eClass('BothBody extends NumberWithBody, RealSource'),
+    eClass('RealWithBody', op('getValue', '!EDoubleObject', { flags: REQ, body: 'return 3;' })),
+    eClass('BothReversed extends RealWithBody, NumberLiteral'),
+    eClass('LaterBody extends NumberLiteral, RealWithBody'),
+    eClass('BothBodies extends NumberWithBody, RealWithBody'),
+    eClass('BothBodiesReversed extends RealWithBody, NumberWithBody'),
+    dataType('MyDouble', 'java.lang.Double', 'number'),
+    eClass('BoxedWithBody', op('amount', '!EDoubleObject', { flags: REQ, body: 'return 4;' })),
+    eClass('MyDoubleSub extends BoxedWithBody', op('amount', 'MyDouble', { flags: REQ })),
+    eClass('OptionalBoxed', op('amount', '!EDoubleObject', { body: 'return 5;' })),
+    eClass('OptionalMyDoubleSub extends OptionalBoxed', op('amount', 'MyDouble')),
+    eClass('RequiredBoxed extends OptionalBoxed', op('amount', '!EDoubleObject', { flags: REQ }))
+  );
+
+  it('type-checks', () => expect(typeErrors()).toBe(''));
+
+  it('leaves undefined out of a required operation of a wrapper type', () => {
+    const values = content('types/Values.ts');
+    expect(values).toContain('required(): number;');
+    expect(values).toContain('annotated(): number;');
+    expect(values).toContain('optional(): number | undefined;');
+    expect(values).toContain('getStored(): number | undefined;');
+  });
+
+  it("implements the operation with a feature's getter of another data type", () => {
+    const stored = create('Stored');
+    stored.setValue(1.5);
+    expect(stored.getValue()).toBe(1.5);
+  });
+
+  it('throws for a redefinition of another data type without a body, as in EMF', () => {
+    expect(() => create('WithoutBody').getValue()).toThrow(/WithoutBody.getValue\(\) has no `body`/);
+  });
+
+  it('may return a primitive type in place of its wrapper type', () => {
+    expect(create('Primitive').amount()).toBe(2);
+  });
+
+  it('takes the operation of two supertypes with data types of the same TypeScript type', () => {
+    expect(() => create('Both').getValue()).toThrow(/has no `body`/);
+    expect(create('BothBody').getValue()).toBe(0);
+    expect(create('BothReversed').getValue()).toBe(3);
+  });
+
+  it('runs the last body of several supertypes, as with the same data type', () => {
+    expect(create('LaterBody').getValue()).toBe(3);
+    expect(create('BothBodies').getValue()).toBe(3);
+    expect(create('BothBodiesReversed').getValue()).toBe(0);
+  });
+
+  it('inherits the body for a data type of the same Java class, as in EMF', () => {
+    expect(create('MyDoubleSub').amount()).toBe(4);
+    expect(create('OptionalMyDoubleSub').amount()).toBe(5);
+    expect(content('impl/MyDoubleSubImpl.ts')).not.toContain('amount(');
+  });
+
+  it("calls an optional supertype's body from a required redefinition", () => {
+    expect(create('RequiredBoxed').amount()).toBe(5);
+    expect(content('types/RequiredBoxed.ts')).toContain('amount(): number;');
+  });
+});
+
 describe('a redefined operation', () => {
   const { create, content, typeErrors } = generated(
     eClass('Base'),

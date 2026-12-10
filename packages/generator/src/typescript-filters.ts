@@ -1157,7 +1157,29 @@ export function implementationOf(
 
 /** The return type of the method that implements an operation. */
 export function implementationReturnType({ operation, required }: OperationImplementation): string {
-  return required ? tsScalarType(operation) : tsOperationReturnType(operation);
+  return required ? withoutUndefined(tsScalarType(operation)) : tsOperationReturnType(operation);
+}
+
+/**
+ * Whether `type` is a union that includes `undefined` at its end, as a data type's `type` such as
+ * EDoubleObject's `number | undefined`. Not for a function type such as `() => string | undefined`,
+ * whose `undefined` belongs to the function's result.
+ */
+export function endsWithUndefined(type: string): boolean {
+  if (!/\|\s*undefined$/.test(type)) return false;
+  let depth = 0;
+  for (let i = 0; i < type.length; i++) {
+    const c = type[i];
+    if (c === '(' || c === '[' || c === '{' || c === '<') depth++;
+    else if (c === ')' || c === ']' || c === '}' || (c === '>' && type[i - 1] !== '=')) depth--;
+    else if (c === '=' && type[i + 1] === '>' && depth === 0) return false;
+  }
+  return true;
+}
+
+/** `type` without a trailing `| undefined` (see endsWithUndefined). */
+export function withoutUndefined(type: string): string {
+  return endsWithUndefined(type) ? type.replace(/\s*\|\s*undefined$/, '') : type;
 }
 
 /** The body of the method that implements an operation, undefined for none; `args` are passed to `super`. */
@@ -1399,6 +1421,9 @@ export function overloadDispatch(
  * lower bound: the operation always returns a value, but its metadata keeps
  * EMF's lower bound (Ecore's EFactory.create has 0).
  *
+ * A required operation also leaves out the " | undefined" of its data type's
+ * TypeScript type: one of EDoubleObject returns `number` (#130).
+ *
  * As in EMF, an operation without a type is `void`, and one with several
  * values returns an `EList`.
  */
@@ -1407,9 +1432,9 @@ export function tsOperationReturnType(op: EOperation): string {
   const scalar = tsScalarType(op);
   if (op.isMany()) return listType(scalar);
   if (isPrimitiveValueType(op.getEType())) return scalar;
-  if (op.isRequired() || isRequiredByAnnotation(op)) return scalar;
+  if (op.isRequired() || isRequiredByAnnotation(op)) return withoutUndefined(scalar);
   if (scalar === 'unknown') return scalar; // `unknown | undefined` is just `unknown`
-  return `${scalar} | undefined`;
+  return `${withoutUndefined(scalar)} | undefined`;
 }
 
 /** Whether the operation returns nothing: it has no type. */

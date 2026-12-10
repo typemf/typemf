@@ -20,6 +20,7 @@ import {
   isEcoreEObject,
   isEcorePackage,
   isEDataType,
+  isEEnum,
   isEnumWithValue,
   isPrimitiveValueType,
   isReadOnlyFeature,
@@ -34,6 +35,8 @@ import {
   superType,
   typeParameterCount,
   ucfirst,
+  endsWithUndefined,
+  withoutUndefined,
 } from './typescript-filters.js';
 import { isExternal } from './generation-context.js';
 
@@ -57,8 +60,8 @@ export interface MemberCollision {
   classifierName: string;
   memberName: string;
   sources: string[];
-  /** Why, if the sources don't say it. */
-  reason?: string;
+  /** What is wrong, when it is not a collision of names but a member that can't take the place of an inherited one. */
+  message?: string;
 }
 
 /** The methods in a class's generated interface, its own and the inherited ones. */
@@ -152,9 +155,14 @@ const keyOf = (element: ETypedElement) => typeKey(element.getEType(), element.ge
 
 const javaClass = (classifier: EClassifier) => classifier.getInstanceTypeName() ?? classifier.getInstanceClassName();
 
-/** Whether two elements have the same type in TypeScript and in Java, one value and several being different. */
-function sameType(a: ETypedElement, b: ETypedElement): boolean {
-  if (a.isMany() !== b.isMany() || keyOf(a) !== keyOf(b)) return false;
+/**
+ * Whether two elements have the same type in TypeScript and in Java, one value and several being
+ * different. With `undefinedAside`, a data type's `| undefined` doesn't count: a required operation
+ * leaves it out (#130).
+ */
+function sameType(a: ETypedElement, b: ETypedElement, undefinedAside = false): boolean {
+  const key = (e: ETypedElement) => (undefinedAside ? withoutUndefined(keyOf(e)) : keyOf(e));
+  if (a.isMany() !== b.isMany() || key(a) !== key(b)) return false;
   const aType = a.getEType();
   const bType = b.getEType();
   if (aType === bType || aType === undefined || bType === undefined) return true;
@@ -187,10 +195,12 @@ function mayBeUndefined(member: Member): boolean {
   if (result === undefined || result.isMany()) return false;
   const key = keyOf(result);
   if (key === 'unknown') return false;
-  if (/\|\s*undefined$/.test(key)) return true;
+  // A required operation never does, whatever its type: tsOperationReturnType leaves out a data type's `| undefined` too.
+  if (member.operation && (member.operation.isRequired() || isRequiredByAnnotation(member.operation))) return false;
+  if (endsWithUndefined(key)) return true;
   if (isPrimitiveValueType(result.getEType())) return false;
   if (member.feature) return !isEnumWithValue(member.feature);
-  return member.operation === undefined || !(member.operation.isRequired() || isRequiredByAnnotation(member.operation));
+  return true;
 }
 
 /** Whether two members return the same type, `undefined` aside. */
@@ -198,7 +208,7 @@ function sameResultType(a: Member, b: Member): boolean {
   const aResult = resultOf(a);
   const bResult = resultOf(b);
   if (aResult === undefined || bResult === undefined) return aResult === bResult;
-  return sameType(aResult, bResult);
+  return sameType(aResult, bResult, true);
 }
 
 /** Whether two members return the same type, and both or neither of them `undefined`. */
@@ -212,9 +222,31 @@ function misfit(member: Member, inherited: Member): 'type' | 'undefined' | undef
   const other = resultOf(inherited);
   if (own === undefined || other === undefined) return own === other ? undefined : 'type';
   if (!other.isMany() && keyOf(other) === 'unknown') return undefined;
-  if (!sameType(own, other) && (own.isMany() || other.isMany() || !isSubclass(own.getEType(), other.getEType())))
+  if (
+    !sameType(own, other) &&
+    (own.isMany() || other.isMany() || !(isSubclass(own.getEType(), other.getEType()) || sameTsDataType(own, other)))
+  )
     return 'type';
   return mayBeUndefined(member) && !mayBeUndefined(inherited) ? 'undefined' : undefined;
+}
+
+/**
+ * Whether two single-valued elements of data types have the same type in TypeScript, imported from the
+ * same module, `| undefined` aside: one can take the place of the other as a return type (#130), even
+ * where their Java classes differ. Enums fit only themselves.
+ */
+function sameTsDataType(a: ETypedElement, b: ETypedElement): boolean {
+  const aType = a.getEType();
+  const bType = b.getEType();
+  if (aType === undefined || bType === undefined || !isEDataType(aType) || !isEDataType(bType)) return false;
+  if (isEEnum(aType) || isEEnum(bType)) return false;
+  const aImport = resolveDataTypeTs(aType);
+  const bImport = resolveDataTypeTs(bType);
+  return (
+    withoutUndefined(keyOf(a)) === withoutUndefined(keyOf(b)) &&
+    aImport.importName === bImport.importName &&
+    aImport.importFrom === bImport.importFrom
+  );
 }
 
 function isSubclass(classifier: EClassifier | undefined, other: EClassifier | undefined): boolean {
@@ -396,9 +428,31 @@ function collision(eClass: EClass, name: string, conflict: Conflict, members: Me
   // In the order of `members`, so the class's own one first.
   const sources = members.indexOf(first) < members.indexOf(second) ? [first, second] : [second, first];
   const result = { classifierName: eClass.getName()!, memberName: name, sources: sources.map((m) => m.label) };
+  if (conflict.why === 'type') return { ...result, message: typeMisfit(first, second) };
   if (conflict.why !== 'undefined') return result;
   const required = second.operation?.isRequired() ? 'has a lower bound of 1' : 'always returns a value';
-  return { ...result, reason: `the ${first.label} may return undefined, but the ${second.label} ${required}` };
+  return { ...result, message: `the ${first.label} may return undefined, but the ${second.label} ${required}` };
+}
+
+/** The type `member` returns, as the model names it; `qualified` adds the name of its package. */
+function returnTypeName(member: Member, qualified = false): string | undefined {
+  const result = resultOf(member);
+  if (result === undefined) return undefined;
+  const type = result.getEType();
+  let name = type?.getName() ?? result.getEGenericType()?.getETypeParameter()?.getName() ?? 'EObject';
+  if (qualified && type?.getEPackage()) name = `${type.getEPackage()!.getName()}.${name}`;
+  return result.isMany() ? `EList<${name}>` : name;
+}
+
+/** Why `member` can't take the place of `inherited` with the same parameters: its return type. */
+function typeMisfit(member: Member, inherited: Member): string {
+  // Two types of the same name, such as enums of two packages, are told apart by their packages.
+  const qualified = returnTypeName(member) === returnTypeName(inherited);
+  const own = returnTypeName(member, qualified);
+  const other = returnTypeName(inherited, qualified);
+  if (own === undefined) return `the ${member.label} returns nothing, but the ${inherited.label} returns ${other}`;
+  if (other === undefined) return `the ${member.label} returns ${own}, but the ${inherited.label} returns nothing`;
+  return `the return type ${own} of the ${member.label} does not fit the return type ${other} of the ${inherited.label}`;
 }
 
 /** The members of one name that two supertypes, or a class and a supertype, can't both have, and those of one class. */
@@ -462,10 +516,14 @@ export function operationImplementations(eClass: EClass): OperationImplementatio
       return group.map((operation) => ({ operation, callsSuper: false, required: false }));
 
     // Of the operations with the same parameters, one is implemented: the last with a body among
-    // those with the type the interface declares, else the last of them.
+    // those whose type can take the place of the type the interface declares, else the last of
+    // those with that type. Without a body, the extended Impl's operation is called only when it
+    // has the same type, as EMF's CollidingGenOperationFilter.
     const overloads = (declared.get(name) ?? []).map((member) => {
       const fits = (m: Member) => sameSignature(m, member) && sameResultType(m, member);
-      const fitting = group.map(operationMember).filter(fits);
+      const fitting = group
+        .map(operationMember)
+        .filter((m) => sameSignature(m, member) && (sameResultType(m, member) || misfit(m, member) !== 'type'));
       const withBody = fitting.filter((m) => operationBody(m.operation!) !== undefined).at(-1);
       const inImpl = inheritedMembers.find(fits);
       const callsSuper = withBody === undefined && inImpl !== undefined;

@@ -31,6 +31,7 @@ import {
   tsOperationReturnType,
   tsOptionalScalarType,
   tsScalarType,
+  withoutUndefined,
 } from '../typescript-filters.js';
 import { typescriptTemplateSet } from '../typescript-template-set.js';
 
@@ -200,6 +201,22 @@ describe('EDataType resolution', () => {
     expect(tsOperationReturnType(op('true'))).toBe('Money');
     expect(tsOperationReturnType(op('false'))).toBe('Money | undefined');
     expect(op('true').getLowerBound()).toBe(0);
+  });
+
+  it('leaves `| undefined` out of a required operation of a type that includes it (#130)', () => {
+    const op = (type: string, lowerBound: number) => {
+      const o = new EOperationImpl();
+      o.setName('value');
+      o.setEType(dataType('EValue', { annotation: { type } }));
+      o.setLowerBound(lowerBound);
+      return o;
+    };
+    expect(tsOperationReturnType(op('number | undefined', 1))).toBe('number');
+    expect(tsOperationReturnType(op('number | undefined', 0))).toBe('number | undefined');
+    // The `undefined` of a function type belongs to its result.
+    expect(tsOperationReturnType(op('() => string | undefined', 1))).toBe('() => string | undefined');
+    expect(tsOperationReturnType(op('(() => string) | undefined', 1))).toBe('(() => string)');
+    expect(withoutUndefined('Map<string, (x: number) => void> | undefined')).toBe('Map<string, (x: number) => void>');
   });
 
   it('never emits `unknown | undefined`', () => {

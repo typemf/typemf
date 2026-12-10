@@ -359,6 +359,27 @@ describe('a supertype from another package (#36)', () => {
     expect(kind.getInstanceClass()).toBeUndefined();
   });
 
+  it('does not take two enums of the same name in two packages for one return type (#130)', async () => {
+    const status = '<eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft"/></eClassifiers>';
+    const base = ecoreFile(
+      'base',
+      `${status}<eClassifiers xsi:type="ecore:EClass" name="A"><eOperations name="d" lowerBound="1" eType="#//Status"/></eClassifiers>`
+    );
+    const lang = ecoreFile(
+      'lang',
+      `${status}<eClassifiers xsi:type="ecore:EClass" name="B" eSuperTypes="base.ecore#//A"><eOperations name="d" lowerBound="1" eType="#//Status"/></eClassifiers>`
+    );
+    await rm(join(dir, 'base.ecore'), { force: true });
+    await generatePackages(dir, { base }, []);
+    await writeFile(join(dir, 'lang.ecore'), lang, 'utf-8');
+    const pkg = await loadEcorePackage(join(dir, 'lang.ecore'));
+    expect(() =>
+      generate(pkg, typescriptTemplateSet, { 'package-imports': { [testNsURI('base')]: '../base' } })
+    ).toThrow(
+      'B.d: the return type lang.Status of the B.d operation does not fit the return type base.Status of the A.d operation'
+    );
+  });
+
   it('fails when the option has no entry for the package of a supertype', async () => {
     await rm(join(dir, 'base.ecore'), { force: true });
     await generatePackages(dir, { base: BASE }, []);
