@@ -1,5 +1,0 @@
----
-'@typemf/core': minor
----
-
-Dynamic objects read and report unset attributes as EMF's. `eGet` of an unset single-valued attribute returns its default value (its `defaultValueLiteral`, otherwise the default of its type: `0`, `false`, the first enum literal) instead of `undefined`. `eIsSet` of an attribute that is not `unsettable` is `false` while the attribute holds its default, so `eSet` of the default leaves it unset, and XMI and JSON don't save it. `eSet(attribute, undefined)` unsets an attribute whose type has a default, and one without any default; an attribute with a default that its type lacks (`label : EString = "none"`) stays set without a value, as `eSet(attribute, null)` does in EMF. An ID attribute that holds its default (`code = 0`) therefore gives the object no ID, as `EcoreUtil.getID` in EMF. `eSet(reference, null)` unsets a reference. A notification names as `oldValue` what `eGet` gave before the change, so a change from unset names the default, and its `wasSet` is `false` for a feature that held its default. Fixed: a many-valued feature added to a class after an object of it was created gets an empty list instead of none.
