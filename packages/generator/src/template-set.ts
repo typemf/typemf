@@ -13,10 +13,13 @@ export type JsonSchema = Record<string, unknown>;
  * override or search-path merging - isolation is structural, not a policy
  * decision to make at render time.
  *
- * `main.njk` is invoked exactly once per generation run, over the whole
- * EPackage - it is the template-set author's own job to iterate whatever
- * they need to (classifiers, features, ...) and call {% file %} as many
- * times as they want. The generator's own TypeScript orchestration does
+ * `main.njk` is invoked once per package of a generation run: for the
+ * package of the .ecore file and for each of its subpackages, recursively
+ * (#35), with the paths of a subpackage's files put below a folder named
+ * after it (`memory/...`). It is the template-set author's own job to
+ * iterate whatever they need to within that package (classifiers,
+ * features, ...) and call {% file %} as many times as they want; the
+ * subpackages are not theirs to walk. The generator's own TypeScript orchestration does
  * not impose a fixed per-class loop on every language.
  */
 export interface TemplateSet {
@@ -37,7 +40,8 @@ export interface TemplateSet {
    * returning a non-empty list of problems (rendered together into one
    * thrown error) - e.g. this set's own generated member names
    * colliding in a way it doesn't know how to resolve automatically.
-   * Runs once, after ID assignment, before configureEnvironment/main.njk.
+   * Runs once per package (see main.njk above), after ID assignment, before
+   * any configureEnvironment/main.njk.
    */
   validate?(pkg: EPackage, options: Record<string, unknown>): string[];
 

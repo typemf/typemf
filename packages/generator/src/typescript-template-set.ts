@@ -44,6 +44,7 @@ import {
   findInvalidDefaults,
   findInvalidNames,
   findReservedNames,
+  findPackageClassCollisions,
   findUnnamedElements,
   findFeatureAnnotationProblems,
   caseName,
@@ -140,10 +141,12 @@ export const typescriptTemplateSet: TemplateSet = {
       ...findUnregisteredGenericSuperTypes(pkg),
       ...findFeatureAnnotationProblems(pkg),
       ...findInvalidDefaults(pkg),
+      // Once for the whole tree, from the package of the .ecore file.
+      ...(pkg.getESuperPackage() ? [] : findPackageClassCollisions(pkg)),
     ];
   },
   configureEnvironment(env: nunjucks.Environment, { pkg, options }): void {
-    // Runs once per generate() call, before anything renders: drop any
+    // Runs once per package of a generate() call, before it renders: drop any
     // reference a type-text function recorded outside a real generation
     // (a unit test calling tsScalarType directly, say) so it can't leak
     // into the first generated file's header.
