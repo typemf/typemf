@@ -163,8 +163,10 @@ A class with several supertypes, such as `Shape extends Named, Scaled`, is gener
 
 A class can redefine an inherited operation that has the same parameter types:
 
-- Its return type can be narrower: a subclass, any class for `EObject`, any type for `EJavaObject`.
-- Without a body, it inherits the body. With a narrower return type, it throws when called.
+- Its return type can be narrower: a subclass, any class for `EObject`, any type for `EJavaObject`,
+  and a data type with the same TypeScript type, such as `EDoubleObject` in place of a data type
+  whose `type` is `number`. Enums and lists have to be the same.
+- Without a body, it inherits the body. With another return type, it throws when called.
 - A body can call `super.describe()`, where `super` is the first supertype. The classes that have
   its class as a later supertype copy the body, so it has to work with their first supertype too.
 - A feature's getter or setter implements an inherited operation of its name: the feature
@@ -232,8 +234,10 @@ called, unless it inherits one.
 
 An operation without a type returns `void`, one with several values an `EList`. Any other return
 type includes `undefined` when the operation's lower bound is 0 and its type is not a primitive.
-`required="true"` leaves `undefined` out and keeps the lower bound, as Ecore's
-`EFactory.create(eClass): EObject`, which has the lower bound 0 as in EMF.
+A lower bound of 1 leaves it out, also of a type such as `EDoubleObject` whose TypeScript type is
+`number | undefined`: the operation returns `number`. `required="true"` leaves `undefined` out
+and keeps the lower bound, as Ecore's `EFactory.create(eClass): EObject`, which has the lower
+bound 0 as in EMF.
 
 A data type's TypeScript type is, in this order: its `type`; the `type` of Ecore's data type with
 the same Java class (`int` gives `EInt`'s `number`, `java.util.Date` `EDate`'s `Date`), imported

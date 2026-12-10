@@ -285,12 +285,34 @@ describe('redefined operations that stop the generation (#30)', () => {
   const REQUIRED = 'lowerBound="1"';
   const base = eClass('Base') + eClass('Derived extends Base');
 
+  const B_D = 'B.d operation';
+  const A_D = 'A.d operation';
   it.each([
-    ['another type', [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EInt'))]],
-    ['a wider type', [base, eClass('A', op('d', 'Derived')), eClass('B extends A', op('d', 'Base'))]],
-    ['a type instead of none', [eClass('A', op('d')), eClass('B extends A', op('d', 'EString'))]],
-    ['no type instead of one', [eClass('A', op('d', 'EJavaObject')), eClass('B extends A', op('d'))]],
-    ['a list', [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EString', 'upperBound="-1"'))]],
+    [
+      'another type',
+      [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EInt'))],
+      `the return type EInt of the ${B_D} does not fit the return type EString of the ${A_D}`,
+    ],
+    [
+      'a wider type',
+      [base, eClass('A', op('d', 'Derived')), eClass('B extends A', op('d', 'Base'))],
+      `the return type Base of the ${B_D} does not fit the return type Derived of the ${A_D}`,
+    ],
+    [
+      'a type instead of none',
+      [eClass('A', op('d')), eClass('B extends A', op('d', 'EString'))],
+      `the ${B_D} returns EString, but the ${A_D} returns nothing`,
+    ],
+    [
+      'no type instead of one',
+      [eClass('A', op('d', 'EJavaObject')), eClass('B extends A', op('d'))],
+      `the ${B_D} returns nothing, but the ${A_D} returns EJavaObject`,
+    ],
+    [
+      'a list',
+      [eClass('A', op('d', 'EString')), eClass('B extends A', op('d', 'EString', 'upperBound="-1"'))],
+      `the return type EList<EString> of the ${B_D} does not fit the return type EString of the ${A_D}`,
+    ],
     [
       'a list of a narrower type',
       [
@@ -298,7 +320,13 @@ describe('redefined operations that stop the generation (#30)', () => {
         eClass('A', op('d', 'Base', 'upperBound="-1"')),
         eClass('B extends A', op('d', 'Derived', 'upperBound="-1"')),
       ],
+      `the return type EList<Derived> of the ${B_D} does not fit the return type EList<Base> of the ${A_D}`,
     ],
+  ])('a redefinition with %s', async (_label, classes, message) => {
+    expect(await problems(...classes)).toEqual([`B.d: ${message}`]);
+  });
+
+  it.each([
     [
       'other parameters',
       [eClass('A', op('d', 'EString', '', ['EString'])), eClass('B extends A', op('d', 'EString', '', ['EInt']))],
@@ -311,22 +339,20 @@ describe('redefined operations that stop the generation (#30)', () => {
       ],
     ],
   ])('a redefinition with %s', async (_label, classes) => {
-    expect(await problems(...classes)).toEqual([collision('B.d', 'B.d operation', 'A.d operation')]);
+    expect(await problems(...classes)).toEqual([collision('B.d', B_D, A_D)]);
   });
 
   it('a redefinition that may return undefined, unlike the inherited operation', async () => {
     expect(
       await problems(eClass('A', op('d', 'EString', REQUIRED)), eClass('B extends A', op('d', 'EString')))
-    ).toEqual([
-      `${collision('B.d', 'B.d operation', 'A.d operation')}: the B.d operation may return undefined, but the A.d operation has a lower bound of 1`,
-    ]);
+    ).toEqual(['B.d: the B.d operation may return undefined, but the A.d operation has a lower bound of 1']);
   });
 
   it("an operation that may return undefined, unlike an enum's getter", async () => {
     const status = '<eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft"/></eClassifiers>';
     const attribute = '<eStructuralFeatures xsi:type="ecore:EAttribute" name="status" eType="#//Status"/>';
     expect(await problems(status, eClass('A', attribute), eClass('B extends A', op('getStatus', 'Status')))).toEqual([
-      `${collision('B.getStatus', 'B.getStatus operation', 'A.status getter')}: the B.getStatus operation may return undefined, but the A.status getter always returns a value`,
+      'B.getStatus: the B.getStatus operation may return undefined, but the A.status getter always returns a value',
     ]);
   });
 
@@ -338,12 +364,17 @@ describe('redefined operations that stop the generation (#30)', () => {
         eClass('Base')
       )
     ).toEqual([
-      `${collision('B.getBase', 'B.base getter', 'A.getBase operation')}: the B.base getter may return undefined, but the A.getBase operation has a lower bound of 1`,
+      'B.getBase: the B.base getter may return undefined, but the A.getBase operation has a lower bound of 1',
+    ]);
+  });
+
+  it('a getter in place of an operation with another type', async () => {
+    expect(await problems(eClass('A', op('getName', 'EInt')), eClass('B extends A', feature('name')))).toEqual([
+      'B.getName: the return type EString of the B.name getter does not fit the return type EInt of the A.getName operation',
     ]);
   });
 
   it.each([
-    ['another type', [eClass('A', op('getName', 'EInt')), eClass('B extends A', feature('name'))]],
     ['parameters', [eClass('A', op('getName', 'EString', '', ['EString'])), eClass('B extends A', feature('name'))]],
     [
       'a body in a later supertype',
@@ -354,10 +385,94 @@ describe('redefined operations that stop the generation (#30)', () => {
   });
 
   it('a setter in place of an operation that returns a value or has another parameter', async () => {
-    const expected = [collision('B.setName', 'B.name setter', 'A.setName operation')];
     const b = eClass('B extends A', feature('name'));
-    expect(await problems(eClass('A', op('setName', 'EString', '', ['EString'])), b)).toEqual(expected);
-    expect(await problems(eClass('A', op('setName', undefined, '', ['EInt'])), b)).toEqual(expected);
+    expect(await problems(eClass('A', op('setName', 'EString', '', ['EString'])), b)).toEqual([
+      'B.setName: the B.name setter returns nothing, but the A.setName operation returns EString',
+    ]);
+    expect(await problems(eClass('A', op('setName', undefined, '', ['EInt'])), b)).toEqual([
+      collision('B.setName', 'B.name setter', 'A.setName operation'),
+    ]);
+  });
+
+  describe('data types as return types (#130)', () => {
+    const dataType = (name: string, javaClass: string, type: string, imported = '') =>
+      `<eClassifiers xsi:type="ecore:EDataType" name="${name}" instanceClassName="${javaClass}"><eAnnotations source="https://typemf.dev/generator"><details key="type" value="${type}"/></eAnnotations>${imported}</eClassifiers>`;
+    const NUMBER = dataType('Number', 'java.lang.Number', 'number');
+    const imported = (from: string) =>
+      `<eAnnotations source="https://typemf.dev/generator/import"><details key="type" value="Money"/><details key="from" value="${from}"/></eAnnotations>`;
+
+    it('another data type with another TypeScript type', async () => {
+      expect(
+        await problems(
+          NUMBER,
+          eClass('A', op('d', 'Number', REQUIRED)),
+          eClass('B extends A', op('d', 'EString', REQUIRED))
+        )
+      ).toEqual([
+        'B.d: the return type EString of the B.d operation does not fit the return type Number of the A.d operation',
+      ]);
+    });
+
+    it('a data type that may return undefined in place of a required one', async () => {
+      expect(
+        await problems(
+          NUMBER,
+          eClass('A', op('d', 'Number', REQUIRED)),
+          eClass('B extends A', op('d', 'EDoubleObject'))
+        )
+      ).toEqual(['B.d: the B.d operation may return undefined, but the A.d operation has a lower bound of 1']);
+    });
+
+    it('a feature of a wrapper type in place of a required operation', async () => {
+      expect(
+        await problems(
+          NUMBER,
+          eClass('A', op('getValue', 'Number', REQUIRED)),
+          eClass('B extends A', feature('value', 'EDoubleObject', REQUIRED))
+        )
+      ).toEqual([
+        'B.getValue: the B.value getter may return undefined, but the A.getValue operation has a lower bound of 1',
+      ]);
+    });
+
+    it('a list of a data type with the same TypeScript type', async () => {
+      const many = 'upperBound="-1"';
+      expect(
+        await problems(
+          NUMBER,
+          eClass('A', op('d', 'Number', many)),
+          eClass('B extends A', op('d', 'EDoubleObject', many))
+        )
+      ).toEqual([
+        'B.d: the return type EList<EDoubleObject> of the B.d operation does not fit the return type EList<Number> of the A.d operation',
+      ]);
+    });
+
+    it('a data type with the TypeScript type of an enum', async () => {
+      const status = '<eClassifiers xsi:type="ecore:EEnum" name="Status"><eLiterals name="Draft"/></eClassifiers>';
+      expect(
+        await problems(
+          status,
+          dataType('Other', 'java.lang.String', 'Status'),
+          eClass('A', op('d', 'Status', REQUIRED)),
+          eClass('B extends A', op('d', 'Other', REQUIRED))
+        )
+      ).toEqual([
+        'B.d: the return type Other of the B.d operation does not fit the return type Status of the A.d operation',
+      ]);
+    });
+
+    it('data types with the same TypeScript type from different modules', async () => {
+      const found = await problems(
+        dataType('Money', 'org.example.Money', 'Money', imported('./money-a.js')),
+        dataType('Cash', 'org.example.Cash', 'Money', imported('./money-b.js')),
+        eClass('A', op('d', 'Money', REQUIRED)),
+        eClass('B extends A', op('d', 'Cash', REQUIRED))
+      );
+      expect(found).toEqual([
+        'B.d: the return type Cash of the B.d operation does not fit the return type Money of the A.d operation',
+      ]);
+    });
   });
 
   it('a feature and an operation of the same name in one class', async () => {

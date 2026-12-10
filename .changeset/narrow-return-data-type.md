@@ -1,0 +1,5 @@
+---
+'@typemf/generator': patch
+---
+
+A redefined operation may now return another data type with the same TypeScript type, such as `EDoubleObject` in place of a data type whose `type` is `number`; before, the generation stopped with a name collision. A feature's getter can take the place of an inherited operation in the same way, and of several supertypes the last body counts. A required operation (lower bound 1 or `required="true"`) of a type such as `EDoubleObject`, whose TypeScript type is `number | undefined`, now returns `number`, as documented; a body that returns `undefined` there no longer compiles. An optional one returns `number | undefined` instead of `number | undefined | undefined`. A redefinition whose return type does not fit the inherited one, or that may return `undefined` in place of a required operation, is now reported with that cause instead of as a name collision; `MemberCollision` carries that text in its new field `message`, which replaces `reason`. A redefinition without a body inherits the body when its data type has the same Java class as the inherited one, as in EMF.

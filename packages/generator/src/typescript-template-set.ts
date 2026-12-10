@@ -135,8 +135,7 @@ export const typescriptTemplateSet: TemplateSet = {
       ...findAccessorCollisions(pkg),
       ...findUnresolvedCollisions(pkg).map(
         (c) =>
-          `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}` +
-          (c.reason === undefined ? '' : `: ${c.reason}`)
+          `${c.classifierName}.${c.memberName}: ${c.message ?? `name collision between ${c.sources.join(' and ')}`}`
       ),
       ...findUnregisteredGenericSuperTypes(pkg),
       ...findFeatureAnnotationProblems(pkg),
