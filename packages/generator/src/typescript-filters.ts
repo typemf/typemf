@@ -13,6 +13,7 @@ import {
   EGenericType,
   EModelElement,
   ENamedElement,
+  EObject,
   EObjectImpl,
   EOperation,
   EPackage,
@@ -21,6 +22,7 @@ import {
   ETypedElement,
   getEcoreDataType,
   isEDataType as isDataTypeObject,
+  isEPackage,
 } from '@typemf/core';
 
 /** The generator's own annotation source. */
@@ -316,7 +318,7 @@ function isTypedElement(x: EClassifier | ETypedElement): x is ETypedElement {
  */
 function tsTypeReference(classifier: EClassifier | undefined, genericType: EGenericType | undefined): string {
   const base = tsBaseType(classifier);
-  const parameterCount = classifier?.getETypeParameters().size() ?? 0;
+  const parameterCount = typeParameterCount(classifier);
   if (parameterCount === 0) return base;
   // The bound of a type parameter: the interface generated for it has no type parameters (#38).
   if (genericType?.getETypeParameter() !== undefined && classifier && isEClass(classifier)) return base;
@@ -327,6 +329,17 @@ function tsTypeReference(classifier: EClassifier | undefined, genericType: EGene
     args.push(argument === undefined ? 'unknown' : tsGenericArgument(argument));
   }
   return `${base}<${args.join(', ')}>`;
+}
+
+/**
+ * The number of type parameters of `classifier`. Ecore's `EJavaClass` has its `T` in `Ecore.ecore`,
+ * but core's generated Ecore package, which a user's model refers to, describes no type parameters
+ * (#38): it counts one, so that its type reads `TypeScriptClass<unknown>` as documented above.
+ */
+export function typeParameterCount(classifier: EClassifier | undefined): number {
+  const count = classifier?.getETypeParameters().size() ?? 0;
+  if (count === 0 && classifier && isEcoreClassifier(classifier) && classifier.getName() === 'EJavaClass') return 1;
+  return count;
 }
 
 function tsGenericArgument(argument: EGenericType): string {
@@ -367,18 +380,139 @@ function tsBaseType(classifier: EClassifier | undefined): string {
   if (isEDataType(classifier)) return tsPrimitiveType(classifier);
   // EClass or EEnum: the generated api-layer type shares the classifier's own name. A classifier of
   // this package is imported by the templates (see referencedApiTypes), any other one here.
-  if (isExternal(classifier)) {
-    const name = classifier.getName()!;
-    if (isEcoreClassifier(classifier)) importCollector.add({ name, location: 'types', foundational: true });
-    else
-      importCollector.add({
-        name,
-        location: 'types',
-        foundational: false,
-        from: otherPackageImport(classifier.getEPackage()!, 'types', name),
-      });
-  }
+  if (isExternal(classifier)) return typeRef(classifier);
   return classifier.getName()!;
+}
+
+/**
+ * The name of `classifier` in the generated code, as a type: its own name, or for a class of another
+ * package whose name a class of this package (or an earlier one of another package) has,
+ * `<Prefix>_<Name>`, as EMF's `GenPackage.getClassUniqueName()` (see classifierNames).
+ */
+export function typeName(classifier: EClassifier): string {
+  if (!isExternal(classifier)) return classifier.getName()!;
+  return classifierNames().types.get(classifier) ?? classifier.getName()!;
+}
+
+/** The name of `eClass`'s method in the Switch, without `case`: as {@link typeName}, but as EMF names its cases. */
+export function caseName(eClass: EClass): string {
+  return classifierNames().cases.get(eClass) ?? eClass.getName()!;
+}
+
+/**
+ * {@link typeName} of `classifier`, an EClass or EEnum, whose import it registers: from the
+ * generated package's `types/`, from `@typemf/core` for Ecore's, or through `package-imports` for
+ * another package's, under that name.
+ */
+export function typeRef(classifier: EClassifier): string {
+  const name = typeName(classifier);
+  addClassifierImport(classifier, name, classifier.getName()!, 'types');
+  return name;
+}
+
+/** The name of the `Impl` of `eClass` in the generated code, whose import it registers, as {@link typeRef}. */
+export function implRef(eClass: EClass): string {
+  const name = `${typeName(eClass)}Impl`;
+  addClassifierImport(eClass, name, `${eClass.getName()}Impl`, 'impl');
+  return name;
+}
+
+function addClassifierImport(
+  classifier: EClassifier,
+  name: string,
+  exportName: string,
+  folder: 'types' | 'impl'
+): void {
+  const alias = name === exportName ? {} : { exportName };
+  if (!isExternal(classifier)) importCollector.add({ name, location: folder, foundational: false });
+  else if (isEcoreClassifier(classifier)) importCollector.add({ name, ...alias, location: folder, foundational: true });
+  else
+    importCollector.add({
+      name,
+      ...alias,
+      location: folder,
+      foundational: false,
+      from: otherPackageImport(classifier.getEPackage()!, folder, exportName),
+    });
+}
+
+/**
+ * The names of the classes of other packages in the code generated for the package, as types and
+ * in the Switch, as EMF's `GenPackageImpl.SwitchHelper`: the classes of the package keep their
+ * names; a class of another package gets its name if no class before it has it, else
+ * `<Prefix>_<Name>`, the prefix being its package's name with a capital (`Base_Module`), else
+ * `<Name>_1`, `<Name>_2`, …. The Switch
+ * goes through the supertypes of the package's classes, in order; the types also through the types
+ * of their features and operations, and count the package's enums as taken.
+ */
+function classifierNames(): ClassifierNames {
+  generationContext.classifierNames ??= computeClassifierNames(generationContext.pkg!);
+  return generationContext.classifierNames;
+}
+
+type ClassifierNames = NonNullable<typeof generationContext.classifierNames>;
+
+function computeClassifierNames(pkg: EPackage): ClassifierNames {
+  const isOther = (classifier: EClassifier) => classifier.getEPackage() !== pkg;
+  const classes = eClassesOf(pkg);
+  const superTypes: EClassifier[] = [];
+  const referenced: EClassifier[] = [];
+  const reference = (list: EClassifier[], classifier: EClassifier | undefined) => {
+    if (
+      classifier !== undefined &&
+      (isEClass(classifier) || isEEnum(classifier)) &&
+      isOther(classifier) &&
+      !isEcoreEObject(classifier) &&
+      !list.includes(classifier)
+    )
+      list.push(classifier);
+  };
+  for (const eClass of classes) for (const superType of eClass.getEAllSuperTypes()) reference(superTypes, superType);
+  referenced.push(...superTypes);
+  const referenceTyped = (element: ETypedElement) => {
+    reference(referenced, element.getEType());
+    for (const argument of genericArgumentClassifiers(element.getEGenericType())) reference(referenced, argument);
+  };
+  for (const eClass of classes) {
+    for (const feature of eClass.getEAllStructuralFeatures()) referenceTyped(feature);
+    for (const operation of eClass.getEAllOperations()) {
+      referenceTyped(operation);
+      for (const parameter of operation.getEParameters()) referenceTyped(parameter);
+      for (const exception of operation.getEExceptions()) reference(referenced, exception);
+    }
+  }
+  const enums = pkg.getEClassifiers().toArray().filter(isEEnum);
+  return {
+    types: uniqueNames([...classes, ...enums], referenced),
+    cases: uniqueNames(classes, superTypes),
+  };
+}
+
+function uniqueNames(own: EClassifier[], others: EClassifier[]): Map<EClassifier, string> {
+  const taken = new Set(own.map((c) => c.getName()!));
+  const names = new Map<EClassifier, string>();
+  for (const classifier of others) {
+    const name = classifier.getName()!;
+    const alternate = `${ucfirst(classifier.getEPackage()!.getName() ?? '')}_${name}`;
+    let chosen = !taken.has(name) ? name : !taken.has(alternate) ? alternate : undefined;
+    // Both taken: `<Name>_1`, `<Name>_2`, …, as EMF's `GenBaseImpl.UniqueNameHelper.add`.
+    for (let i = 1; chosen === undefined; i++) if (!taken.has(`${name}_${i}`)) chosen = `${name}_${i}`;
+    taken.add(chosen);
+    names.set(classifier, chosen);
+  }
+  return names;
+}
+
+/** Whether `classifier` is Ecore's EObject, as EMF's `GenClass.isEObject()`: not a user's class of that name. */
+export function isEcoreEObject(classifier: EClassifier): boolean {
+  return isEClass(classifier) && classifier.getName() === 'EObject' && isEcoreClassifier(classifier);
+}
+
+/** Whether `element` belongs to another package than the one being generated. */
+function isOfOtherPackage(element: EObject): boolean {
+  let owner: EObject | undefined = element;
+  while (owner !== undefined && !isEPackage(owner)) owner = owner.eContainer();
+  return generationContext.pkg !== undefined && owner !== undefined && owner !== generationContext.pkg;
 }
 
 /** Whether `classifier` is one of Ecore's. */
@@ -408,21 +542,6 @@ function otherPackageImport(pkg: EPackage, folder: 'types' | 'impl', file: strin
   if (!location.startsWith('./') && !location.startsWith('../')) return location;
   const path = posix.join(location, folder, `${file}.js`);
   return path.startsWith('.') ? path : `./${path}`;
-}
-
-/** A message for each class of `pkg` with a supertype from another package, which is not supported. */
-export function findOtherPackageSuperTypes(pkg: EPackage): string[] {
-  const messages: string[] = [];
-  for (const classifier of pkg.getEClassifiers()) {
-    if (!isEClass(classifier)) continue;
-    for (const superType of classifier.getESuperTypes()) {
-      if (superType.getEPackage() !== pkg)
-        messages.push(
-          `${classifier.getName()}: the supertype ${superType.getName()} belongs to another package, which is not supported yet`
-        );
-    }
-  }
-  return messages;
 }
 
 /**
@@ -462,11 +581,32 @@ export function otherPackageFeatureExpr(feature: EStructuralFeature): string {
   return `${otherPackageInstance(feature.getEContainingClass()!)}.${featureAccessor(feature)}()`;
 }
 
+/**
+ * The expression for `feature` in a generated `Impl` of the package: through the package's own
+ * reference, or for a feature of another package mixed in from a later supertype, through that
+ * package's PackageImpl singleton, whose import it registers.
+ */
+export function featureRefExpr(feature: EStructuralFeature): string {
+  if (isExternal(feature.getEContainingClass()!)) return otherPackageFeatureExpr(feature);
+  const ref = `get${packageClassName(generationContext.pkg!)}Ref`;
+  importCollector.add({
+    name: ref,
+    location: 'impl',
+    file: `${packageClassName(generationContext.pkg!)}Ref`,
+    foundational: false,
+  });
+  return `${ref}().${featureAccessor(feature)}()`;
+}
+
 /** `<X>PackageImpl.eINSTANCE` of the package of `classifier`, whose import it registers. */
 function otherPackageInstance(classifier: EClassifier): string {
-  const pkg = classifier.getEPackage()!;
-  const implName = isEcoreClassifier(classifier) ? 'EcorePackageImpl' : `${packageClassName(pkg)}Impl`;
-  if (isEcoreClassifier(classifier)) importCollector.add({ name: implName, location: 'impl', foundational: true });
+  return `${otherPackageClass(classifier.getEPackage()!)}.eINSTANCE`;
+}
+
+/** The PackageImpl class of another package `pkg`, whose import it registers. */
+export function otherPackageClass(pkg: EPackage): string {
+  const implName = isEcorePackage(pkg) ? 'EcorePackageImpl' : `${packageClassName(pkg)}Impl`;
+  if (isEcorePackage(pkg)) importCollector.add({ name: implName, location: 'impl', foundational: true });
   else
     importCollector.add({
       name: implName,
@@ -474,7 +614,7 @@ function otherPackageInstance(classifier: EClassifier): string {
       foundational: false,
       from: otherPackageImport(pkg, 'impl', implName),
     });
-  return `${implName}.eINSTANCE`;
+  return implName;
 }
 
 export interface ResolvedDataTypeText {
@@ -557,18 +697,18 @@ function resolveDataTypeText(dataType: EDataType): ResolvedDataTypeText & { ecor
  * (`type` = the symbol; `from` / `internal-from` reuse a datatype's detail
  * names, but NOT its external/internal MEANING - see below).
  *
- * A body is always internal: it is source code that becomes part of the
- * package being generated, in every generation, never a reference to a
- * type belonging to some other package. So there is no isExternal()
- * check here (contrast resolveDataTypeTs, where a datatype genuinely can
- * belong to a different package) - `internal-from` applies, falling back
- * to `from` only as an alternate spelling of the same (internal) path,
- * not as a distinct external case. Returns '' - it is called for its
- * effect, from the template that emits the body.
+ * The body of an element of the package being generated becomes part of
+ * it: `internal-from` applies, falling back to `from`. The body of an
+ * element of another package - an operation or feature mixed in from a
+ * later supertype of that package (#36) - is copied into this package's
+ * code, so its imports come from outside, as a datatype of another
+ * package's do (see resolveDataTypeTs): `from` applies. Returns '' - it
+ * is called for its effect, from the template that emits the body.
  */
 export function registerBodyImports(element: EModelElement): string {
+  const external = isOfOtherPackage(element);
   for (const entry of readImportAnnotations(element)) {
-    const source = entry.internalFrom ?? entry.from;
+    const source = external ? entry.from : (entry.internalFrom ?? entry.from);
     if (source !== undefined)
       importCollector.add({ name: entry.type, location: 'root', foundational: false, from: source });
   }
@@ -1384,7 +1524,9 @@ export function packageFields(pkg: EPackage): Map<ENamedElement, string> {
  */
 export function superType(eClass: EClass): EClass | undefined {
   const supers = eClass.getESuperTypes();
-  return supers.size() > 0 ? supers.get(0) : undefined;
+  const first = supers.size() > 0 ? supers.get(0) : undefined;
+  // Extended as EObjectImpl, like a class without supertypes, as EMF.
+  return first !== undefined && isEcoreEObject(first) ? undefined : first;
 }
 
 /**
@@ -1397,7 +1539,8 @@ export function implementedClasses(eClass: EClass): EClass[] {
   const allSuperTypes = eClass.getEAllSuperTypes().toArray();
   const extended = superType(eClass);
   const start = extended === undefined ? 0 : allSuperTypes.indexOf(extended) + 1;
-  return [...allSuperTypes.slice(start), eClass];
+  // Ecore's EObject, an explicit supertype, is implemented by EObjectImpl, as EMF.
+  return [...allSuperTypes.slice(start).filter((c) => !isEcoreEObject(c) || !isExternal(c)), eClass];
 }
 
 /**
@@ -1431,7 +1574,7 @@ export function switchSuperTypes(eClass: EClass): EClass[] {
 
   const ordered: EClass[][] = [];
   for (const [superType, depth] of maxDepths) {
-    if (superType.getName() === 'EObject') continue; // handled by defaultCase, as EMF
+    if (isEcoreEObject(superType)) continue; // handled by defaultCase, as EMF
     while (ordered.length <= depth) ordered.push([]);
     ordered[depth]!.push(superType);
   }
@@ -1815,6 +1958,63 @@ export function eClassesOf(pkg: EPackage): EClass[] {
     .getEClassifiers()
     .toArray()
     .filter((c): c is EClass => isEClass(c) && c !== ecoreEObjectOf(pkg));
+}
+
+/**
+ * The classes with a `case` method in the Switch of `pkg`, as EMF's
+ * `GenPackage.getAllSwitchGenClasses()`: those of {@link eClassesOf}, then the classes of other
+ * packages among their supertypes, Ecore's EObject excepted.
+ */
+export function switchClassesOf(pkg: EPackage): EClass[] {
+  const classes = eClassesOf(pkg);
+  const others: EClass[] = [];
+  for (const eClass of classes)
+    for (const superType of eClass.getEAllSuperTypes())
+      if (superType.getEPackage() !== pkg && !isEcoreEObject(superType) && !others.includes(superType))
+        others.push(superType);
+  return [...classes, ...others];
+}
+
+/**
+ * The classes of `pkg` whose features come partly from other packages, with the names of all their
+ * features in order and the names of those packages: the generated package checks them once it is
+ * built, since its feature IDs hold only for those features.
+ */
+export function otherPackageFeatureChecks(pkg: EPackage): { eClass: EClass; names: string; packages: string }[] {
+  const checks: { eClass: EClass; names: string; packages: string }[] = [];
+  for (const eClass of eClassesOf(pkg)) {
+    const others = eClass
+      .getEAllSuperTypes()
+      .toArray()
+      .filter((c) => c.getEPackage() !== pkg && c.getEStructuralFeatures().size() > 0);
+    if (others.length === 0) continue;
+    const packages = [...new Set(others.map((c) => c.getEPackage()!))];
+    checks.push({
+      eClass,
+      names: eClass
+        .getEAllStructuralFeatures()
+        .toArray()
+        .map((f) => f.getName()!)
+        .join(', '),
+      packages: packages.map((p) => (isEcorePackage(p) ? 'EcorePackage' : packageClassName(p))).join(' and '),
+    });
+  }
+  return checks;
+}
+
+/**
+ * The PackageImpl classes of the other packages, Ecore's excepted, whose classes are supertypes of
+ * classes of `pkg`, whose imports it registers: the check of {@link otherPackageFeatureChecks} waits
+ * for those that are still being built.
+ */
+export function otherSuperTypePackages(pkg: EPackage): string[] {
+  const packages = new Set<EPackage>();
+  for (const eClass of eClassesOf(pkg))
+    for (const superType of eClass.getEAllSuperTypes()) {
+      const other = superType.getEPackage();
+      if (other !== undefined && other !== pkg && !isEcorePackage(other)) packages.add(other);
+    }
+  return [...packages].map((p) => otherPackageClass(p));
 }
 
 /** The classes of `pkg` that the generated package describes: those of {@link eClassesOf} and Ecore's own EObject. */

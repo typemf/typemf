@@ -1,18 +1,15 @@
-import {
-  EClassifier,
-  EcorePackageImpl,
-  EPackage,
-  EStructuralFeature,
-  isEClass,
-  isEDataType,
-  isEEnum,
-} from '@typemf/core';
+import { EClassifier, EcorePackageImpl, EPackage, isEClass, isEDataType, isEEnum } from '@typemf/core';
+import { implementedClasses, isEcoreEObject } from './typescript-filters.js';
 
 /** What the options `package-imports` and `type-imports` of the typescript template set are about. */
 export interface ModelSummary {
   name: string;
   nsURI: string;
-  /** The nsURIs of the other packages the model refers to, except Ecore. */
+  /**
+   * The nsURIs of the other packages the model refers to, except Ecore: those of its types, of every
+   * supertype (also indirect ones, whose classes the generated code names) and of the types of the
+   * features and operations it mixes in from later supertypes.
+   */
   referencedPackages: string[];
   /** The data types the model declares or uses, as `<nsURI>#<name>` - the keys of `type-imports`. Enums are left out. */
   dataTypes: string[];
@@ -42,12 +39,15 @@ export function summarizeModel(pkg: EPackage): ModelSummary {
     for (const classifier of current.getEClassifiers()) {
       note(classifier);
       if (!isEClass(classifier)) continue;
-      for (const superType of classifier.getESuperTypes()) note(superType);
-      const features: Iterable<EStructuralFeature> = classifier.getEStructuralFeatures();
-      for (const feature of features) note(feature.getEType());
-      for (const operation of classifier.getEOperations()) {
-        note(operation.getEType());
-        for (const parameter of operation.getEParameters()) note(parameter.getEType());
+      for (const superType of classifier.getEAllSuperTypes()) note(superType);
+      // Its own features and operations, and those it implements for a later supertype (#36).
+      for (const implemented of implementedClasses(classifier)) {
+        if (isEcoreEObject(implemented)) continue; // implemented by EObjectImpl
+        for (const feature of implemented.getEStructuralFeatures()) note(feature.getEType());
+        for (const operation of implemented.getEOperations()) {
+          note(operation.getEType());
+          for (const parameter of operation.getEParameters()) note(parameter.getEType());
+        }
       }
     }
     for (const sub of current.getESubpackages()) visit(sub);

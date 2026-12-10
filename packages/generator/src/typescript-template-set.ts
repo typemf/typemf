@@ -46,7 +46,15 @@ import {
   findReservedNames,
   findUnnamedElements,
   findFeatureAnnotationProblems,
-  findOtherPackageSuperTypes,
+  caseName,
+  featureRefExpr,
+  implRef,
+  otherPackageClass,
+  otherPackageFeatureChecks,
+  otherSuperTypePackages,
+  switchClassesOf,
+  typeName,
+  typeRef,
   findUnregisteredGenericSuperTypes,
   metaclassAccessorCollision,
   metaclassAccessorCollisionTypeNames,
@@ -130,7 +138,6 @@ export const typescriptTemplateSet: TemplateSet = {
           `${c.classifierName}.${c.memberName}: name collision between ${c.sources.join(' and ')}` +
           (c.reason === undefined ? '' : `: ${c.reason}`)
       ),
-      ...findOtherPackageSuperTypes(pkg),
       ...findUnregisteredGenericSuperTypes(pkg),
       ...findFeatureAnnotationProblems(pkg),
       ...findInvalidDefaults(pkg),
@@ -217,6 +224,15 @@ export const typescriptTemplateSet: TemplateSet = {
     env.addGlobal('otherPackageClassifierExpr', otherPackageClassifierExpr);
     env.addGlobal('otherPackageFeatureExpr', otherPackageFeatureExpr);
     env.addGlobal('typeGuardsClassName', typeGuardsClassName);
+    env.addGlobal('typeName', typeName);
+    env.addGlobal('typeRef', typeRef);
+    env.addGlobal('implRef', implRef);
+    env.addGlobal('caseName', caseName);
+    env.addGlobal('switchClassesOf', switchClassesOf);
+    env.addGlobal('featureRefExpr', featureRefExpr);
+    env.addGlobal('otherPackageClass', otherPackageClass);
+    env.addGlobal('otherPackageFeatureChecks', otherPackageFeatureChecks);
+    env.addGlobal('otherSuperTypePackages', otherSuperTypePackages);
     env.addGlobal('useImport', useImport);
   },
   postProcessFile(path, content, options): string {

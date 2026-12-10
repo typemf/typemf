@@ -16,6 +16,11 @@ export interface GenerationContext {
   generateEcore: boolean;
   /** The `package-imports` option: where the generated code of another package is, by nsURI. */
   packageImports: Map<string, string>;
+  /**
+   * The names the generated code gives the classes of `pkg` and of other packages, as types and in
+   * the Switch (see typescript-filters.ts, classifierNames), worked out on first use.
+   */
+  classifierNames: { types: Map<EClassifier, string>; cases: Map<EClassifier, string> } | undefined;
 }
 
 export const generationContext: GenerationContext = {
@@ -23,6 +28,7 @@ export const generationContext: GenerationContext = {
   typeImports: new TypeImportMapping(),
   generateEcore: false,
   packageImports: new Map(),
+  classifierNames: undefined,
 };
 
 /** The generation option for generating Ecore itself (@typemf/core's metamodel). */
@@ -49,6 +55,7 @@ export function beginGeneration(pkg: EPackage, options: Record<string, unknown>)
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
     )
   );
+  generationContext.classifierNames = undefined;
 }
 
 function objectOption(value: unknown): Record<string, unknown> {
@@ -61,6 +68,7 @@ export function resetGenerationContext(): void {
   generationContext.typeImports = new TypeImportMapping();
   generationContext.generateEcore = false;
   generationContext.packageImports = new Map();
+  generationContext.classifierNames = undefined;
 }
 
 /**

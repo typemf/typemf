@@ -15,10 +15,10 @@ export abstract class {{ switchClassName(package) }}<T> {
 {% for classifier in eClassesOf(package) %}
       case {{ useImport(idsName(package), "root", {file: packageClassName(package), foundational: false}) }}.{{ classifier.getName() }}.self: {
         // {{ classifier.getName() }}
-        const result1 = this.case{{ classifier.getName() }}(eObject as {{ useImport(classifier.getName(), "types", {foundational: false}) }});
+        const result1 = this.case{{ caseName(classifier) }}(eObject as {{ typeRef(classifier) }});
         if (result1 !== undefined) return result1;
 {% for c in switchSuperTypes(classifier) %}
-        const result{{ loop.index + 1 }} = this.case{{ c.getName() }}(eObject as {{ useImport(c.getName(), "types", {foundational: false}) }});
+        const result{{ loop.index + 1 }} = this.case{{ caseName(c) }}(eObject as {{ typeRef(c) }});
         if (result{{ loop.index + 1 }} !== undefined) return result{{ loop.index + 1 }};
 {% endfor %}
         return this.defaultCase(eObject);
@@ -34,8 +34,8 @@ export abstract class {{ switchClassName(package) }}<T> {
     name their own parameter however they like (TypeScript overriding is structural, not
     name-based). A leading underscore says so directly and avoids the `void object;` marker
     statement a merely-unused `object` parameter would otherwise need. #}
-{% for classifier in eClassesOf(package) %}
-  case{{ classifier.getName() }}(_object: {{ useImport(classifier.getName(), "types", {foundational: false}) }}): T | undefined {
+{% for classifier in switchClassesOf(package) %}
+  case{{ caseName(classifier) }}(_object: {{ typeRef(classifier) }}): T | undefined {
     return undefined;
   }
 {% endfor %}

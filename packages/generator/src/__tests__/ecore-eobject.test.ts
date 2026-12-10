@@ -43,14 +43,16 @@ describe("Ecore's EObject in a user's package (#87)", () => {
     expect(generated.typeErrors()).toBe('');
   });
 
-  it('as a supertype is left out, as every class has it', async () => {
+  it('as a supertype is kept, as EMF (#36)', async () => {
     const pkg = await loadEcoreText(
       ecoreText(
         'sub',
         `<eClassifiers xsi:type="ecore:EClass" name="Node" eSuperTypes="http://www.eclipse.org/emf/2002/Ecore#//EObject"/>`
       )
     );
-    expect((pkg.getEClassifier('Node') as EClass).getESuperTypes().isEmpty()).toBe(true);
+    const superTypes = (pkg.getEClassifier('Node') as EClass).getESuperTypes();
+    expect(superTypes.size()).toBe(1);
+    expect(superTypes.get(0)).toBe(ecore.getEObject());
 
     generated = await generateModule(pkg);
     expect(generated.content('types/Node.ts')).toContain('export interface Node extends EObject {');

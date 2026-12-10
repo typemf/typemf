@@ -7,13 +7,11 @@
 {% set implementations = operationImplementations(eClass) %}
 {% set redeclared = redeclaredMembers(eClass) %}
 {% file "types/" + eClass.getName() + ".ts" %}
-{% for s in eClass.getESuperTypes() %}
-{% set _ = useImport(s.getName(), "types", {foundational: false}) %}
-{% endfor %}
-{% for typeName in referencedApiTypes(ownFeatures, eClass.getName(), superClass.getName() if superClass else '') %}
+{#- A supertype of another package is imported as a reference type of it is (see typeRef). #}
+{% for typeName in referencedApiTypes(ownFeatures, eClass.getName()) %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
-{% for typeName in referencedOperationTypes(eClass.getEOperations(), eClass.getName(), superClass.getName() if superClass else '') %}
+{% for typeName in referencedOperationTypes(eClass.getEOperations(), eClass.getName()) %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
 {% for member in redeclared %}
@@ -23,7 +21,7 @@
 {% endfor %}
 
 {{ docComment(eClass) }}
-export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperTypes() %}{{ s.getName() }}{{ ", " if not loop.last }}{% else %}{{ useImport("EObject", "types", {foundational: true}) }}{% endfor %} {
+export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperTypes() %}{{ typeRef(s) }}{{ ", " if not loop.last }}{% else %}{{ useImport("EObject", "types", {foundational: true}) }}{% endfor %} {
 {% for feature in ownFeatures %}
 {{ docComment(feature, "  ") }}
 {% if feature.isMany() %}
@@ -60,9 +58,7 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {% for typeName in referencedOperationTypes(operations, eClass.getName()) %}
 {% set _ = useImport(typeName, "types", {foundational: false}) %}
 {% endfor %}
-{% if superClass %}
-{% set _ = useImport(superClass.getName() + "Impl", "impl", {foundational: false}) %}
-{% else %}
+{% if not superClass %}
 {% set _ = useImport("EObjectImpl", "impl", {foundational: true}) %}
 {% endif %}
 {% if options['generate-ecore'] or hasStoredManyValuedFeature(features) %}{% set _ = useImport("BasicEList", "impl", {foundational: true}) %}{% endif %}
@@ -73,7 +69,7 @@ export interface {{ eClass.getName() }} extends {% for s in eClass.getESuperType
 {% endfor %}
 
 {{ docComment(eClass) }}
-export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl") if superClass else "EObjectImpl" }} implements {{ eClass.getName() }} {
+export class {{ eClass.getName() }}Impl extends {{ implRef(superClass) if superClass else "EObjectImpl" }} implements {{ eClass.getName() }} {
 {% for feature in features %}
 {# A default that is no literal, EMF's constant of the class: read once, when the first object is
    created, and compared as dynamic objects compare it (see DynamicEObjectImpl). -#}
@@ -82,7 +78,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   private static {{ feature.getName() }}DefaultValue: {{ tsOptionalScalarType(feature) }};
 
   private static get {{ feature.getName() }}Default(): {{ tsOptionalScalarType(feature) }} {
-    return ({{ eClass.getName() }}Impl.{{ feature.getName() }}DefaultValue ??= get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}().getDefaultValue() as {{ tsOptionalScalarType(feature) }});
+    return ({{ eClass.getName() }}Impl.{{ feature.getName() }}DefaultValue ??= {{ featureRefExpr(feature) }}.getDefaultValue() as {{ tsOptionalScalarType(feature) }});
   }
 
 {% if not feature.isUnsettable() %}
@@ -114,7 +110,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   private _{{ feature.getName() }}Cache: BasicEList<{{ tsScalarType(feature) }}> | undefined;
 
   private get _{{ feature.getName() }}(): BasicEList<{{ tsScalarType(feature) }}> {
-    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}());
+    this._{{ feature.getName() }}Cache ??= new BasicEList<{{ tsScalarType(feature) }}>(this, {{ featureRefExpr(feature) }});
     return this._{{ feature.getName() }}Cache;
   }
 {% else %}
@@ -302,7 +298,7 @@ export class {{ eClass.getName() }}Impl extends {{ (superClass.getName() + "Impl
   }
 {% else %}
   set{{ ucfirst(feature.getName()) }}(value: {{ tsOptionalScalarType(feature) }}): void {
-    this.eSet(get{{ packageClassName(package) }}Ref().{{ featureAccessor(feature) }}(), value);
+    this.eSet({{ featureRefExpr(feature) }}, value);
   }
 {% endif %}
 {% endif %}

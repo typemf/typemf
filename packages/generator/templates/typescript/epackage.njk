@@ -1,5 +1,6 @@
 {% set pkgClass = packageClassName(package) %}
 {% set ids = idsName(package) %}
+{% set checks = otherPackageFeatureChecks(package) %}
 {% file pkgClass + ".ts" %}
 {% for name in metaclassAccessorCollisionTypeNames(package) %}
 {% set _ = useImport(name, "types", {foundational: true}) %}
@@ -223,6 +224,18 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% endfor %}
 
   private static _instance: {{ pkgClass }}Impl | undefined;
+{% if not options['generate-ecore'] %}
+
+  /**
+   * What runs once `init()` has built the package, while it builds it: the package of another file
+   * whose classes extend classes of this one checks them then (see `checkOtherPackages()`). Set
+   * explicitly, so that the property exists however the class is compiled: a package without it
+   * was generated before the check.
+   *
+   * @internal
+   */
+  static _whenBuilt: (() => void)[] | undefined = undefined;
+{% endif %}
 
   /**
    * Constructs the package, if that hasn't happened yet, and returns it. To use your own factory
@@ -236,15 +249,44 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
       // Published before its contents point to other packages, which may in turn read this one.
       const pkg = new {{ pkgClass }}Impl();
       {{ pkgClass }}Impl._instance = pkg;
+{% if not options['generate-ecore'] %}
+      {{ pkgClass }}Impl._whenBuilt = [];
+{% endif %}
       try {
         pkg.initializePackageContents();
         // After the opposites: setting the factory also sets its `ePackage`.
         pkg.setEFactoryInstance(factory ?? new {{ factoryClassName(package) }}Impl());
+{% if checks.length > 0 %}
+        pkg.checkOtherPackages();
+{% endif %}
       } catch (e) {
         // A half-built package must not stay published: the next use fails again.
         {{ pkgClass }}Impl._instance = undefined;
+{% if not options['generate-ecore'] %}
+        {{ pkgClass }}Impl._whenBuilt = undefined;
+{% endif %}
         throw e;
       }
+{% if not options['generate-ecore'] %}
+      const whenBuilt = {{ pkgClass }}Impl._whenBuilt ?? [];
+      {{ pkgClass }}Impl._whenBuilt = undefined;
+      // Every package waiting for this one is checked, also after one check fails; the first
+      // failure is thrown.
+      const failures: unknown[] = [];
+      for (const run of whenBuilt) {
+        try {
+          run();
+        } catch (e) {
+          failures.push(e);
+        }
+      }
+      if (failures.length > 0) {
+        // The packages that failed refer to this one, and were dropped: so is this one, so that
+        // every use of either is built and checked again, and fails again.
+        {{ pkgClass }}Impl._instance = undefined;
+        throw failures[0];
+      }
+{% endif %}
     } else if (factory && factory !== {{ pkgClass }}Impl._instance.getEFactoryInstance()) {
       throw new Error(
         '{{ pkgClass }}Impl.init() got another factory after the package was built. Pass it before anything ' +
@@ -476,6 +518,54 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     this.setNsPrefix({{ jsString(package.getNsPrefix()) }});
 {{ emitAnnotations("this", package) }}
   }
+{% if checks.length > 0 %}
+{% set waitFor = otherSuperTypePackages(package) %}
+
+  /**
+   * Throws if a class with supertypes of another package has other features than when this package
+   * was generated, since its feature IDs would then name the wrong features. Waits for those
+   * packages that are still being built, as when the files refer to each other.
+   */
+  private checkOtherPackages(): void {
+{% if waitFor.length > 0 %}
+    const others: object[] = [{{ waitFor | join(", ") }}];
+    // A package generated before this check can't say whether it is still being built, as when the
+    // files refer to each other; its classes may be half-built, so nothing is checked.
+    if (others.some((other) => !('_whenBuilt' in other))) return;
+    const building = others
+      .map((other) => (other as { _whenBuilt?: (() => void)[] })._whenBuilt)
+      .find((whenBuilt) => whenBuilt !== undefined);
+    if (building) {
+      building.push(() => {
+        try {
+          this.checkOtherPackages();
+        } catch (e) {
+          {{ pkgClass }}Impl._instance = undefined;
+          throw e;
+        }
+      });
+      return;
+    }
+{% endif %}
+    const checks: [{{ useImport("EClass", "types", {foundational: true}) }}, string, string][] = [
+{% for check in checks %}
+      [this.{{ packageField(check.eClass) }}, {{ jsString(check.names) }}, {{ jsString(check.packages) }}],
+{% endfor %}
+    ];
+    for (const [eClass, expected, others] of checks) {
+      const actual = eClass
+        .getEAllStructuralFeatures()
+        .toArray()
+        .map((feature) => feature.getName())
+        .join(', ');
+      if (actual !== expected)
+        throw new Error(
+          `{{ pkgClass }} was generated against another version of ${others}: ${String(eClass.getName())} has the ` +
+            `features ${actual} instead of ${expected}. Generate {{ pkgClass }} again.`
+        );
+    }
+  }
+{% endif %}
 
 {% for classifier in package.getEClassifiers() %}
 {% set collision = metaclassAccessorCollision(classifier.getName(), package) %}

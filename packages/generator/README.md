@@ -78,8 +78,38 @@ nsURI:
 ```
 
 A value starting with `./` or `../` is the folder of the other package's generated code, relative
-to `outputDir`. Any other value is a module name that exports its types and its `PackageImpl`.
-Classifiers of Ecore need no entry. Supertypes from another package are not supported yet.
+to `outputDir`. Any other value is a module name that exports its types, its `Impl` classes and its
+`PackageImpl`. Classifiers of Ecore need no entry; they come from `@typemf/core`.
+
+A class can extend a class of another package, Ecore's included (`ENamedElement`, say), as its first
+or a later supertype. The supertype is imported as a reference type of that package is: the
+interface extends its interface, the `Impl` extends its `Impl` (`ProgramImpl extends ModuleImpl`),
+and a later supertype is mixed in as within one package. Every package among the supertypes needs
+a `package-imports` entry, also that of an indirect one (`Program extends base::Module`,
+`Module extends third::Named` needs entries for `base` and `third`), and so do the packages of the
+types of mixed-in features and operations.
+
+The feature IDs of the subclass count the supertype's features, so generate the subclass's package
+again whenever the other package gains, loses or reorders features: the generated package checks
+this when it is built and throws `LangPackage was generated against another version of
+BasePackage: …` otherwise. When the files refer to each other, the check waits until the other
+package is built; if it fails then, both packages are dropped again, so every use of either
+(`BasePackageImpl.eINSTANCE`, `LangPackageImpl.eINSTANCE`) builds them again and throws the error
+again. If several packages wait and fail, all are checked and the first error is thrown. A package generated before this check (an older version of
+`@typemf/generator`) is not checked against, since it can't say whether it is still being built:
+generate the packages of a cycle together.
+
+Ecore's `EObject` as an explicit supertype is kept, as in EMF; the `Impl` extends `EObjectImpl`
+either way. Its 15 operations then count in the class's `getEAllOperations()`, so the class's own
+operation IDs start at 15, as in EMF.
+
+A class of another package whose name a class of the package already has is named
+`<Package>_<Name>` in the generated code, as EMF names its Switch methods: with a class `Module` of
+its own and a supertype or reference type `base::Module`, the code imports
+`Module as Base_Module` and `ModuleImpl as Base_ModuleImpl`, and the Switch has `caseModule` and
+`caseBase_Module`. When the package has no class of that name, the first class of another package
+to need it keeps it. When `<Package>_<Name>` is taken too, the name gets a number, `<Name>_1`,
+`<Name>_2`, …, as in EMF (`Module as Module_1`, `caseModule_1`).
 
 Files may refer to each other, such as `a.ecore` and `b.ecore` with a reference and its `eOpposite`
 in the other file. Generate each one with its own config, with a `package-imports` entry for the
@@ -120,9 +150,9 @@ A class with several supertypes, such as `Shape extends Named, Scaled`, is gener
   `eBasicSetValue` the feature itself, or `object.eClass().getFeatureID(feature)`, not a number
   from `Ids`.
 - The Switch calls the class's own case, then those of its supertypes, nearest first, in the order
-  of EMF's generated Switch, then `defaultCase`. An object of a class of another package is
-  dispatched as its class's first supertype, and goes to `defaultCase` when none belongs to the
-  package.
+  of EMF's generated Switch, then `defaultCase`. A supertype of another package has a case too. An
+  object of a class of another package is dispatched as its class's first supertype, and goes to
+  `defaultCase` when none belongs to the package.
 - Two supertypes with a feature of the same name stop the generation, as EMF reports them as an
   error. A feature that is reached on two paths (`Attribute extends Named, Valued` with
   `Valued extends Named`) counts once.
