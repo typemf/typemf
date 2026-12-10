@@ -1,5 +1,11 @@
 # vscode-runtime
 
+## 0.13.0
+
+### Patch Changes
+
+- [#124](https://github.com/typemf/typemf/pull/124) [`fe8d6ff`](https://github.com/typemf/typemf/commit/fe8d6ffc0974b07bcf0c42fd8bbf71513fafdedd) Thanks [@bergerbd](https://github.com/bergerbd)! - Metamodels of the `typemf.ecoreMappings` setting can be used: before, files with their objects failed to load with "Could not create object". An entry also registers the subpackages of its file and the packages of the `.ecore` files it refers to, and the order of the entries doesn't matter. A package that is already registered for an nsURI stays; before, the entry replaced it. A file whose package has another nsURI than the entry gets a warning.
+
 ## 0.12.0
 
 ### Minor Changes
