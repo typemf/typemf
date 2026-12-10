@@ -32,7 +32,8 @@ export const typescriptOptionsSchema: JsonSchema = {
           from: { type: 'string', description: 'The module other packages import it from.' },
           'internal-from': {
             type: 'string',
-            description: 'Where the generated package imports it from, relative to its root when starting with "./".',
+            description:
+              'Where the generated code imports it from, relative to the output directory when starting with "./".',
           },
         },
         additionalProperties: false,

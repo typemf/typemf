@@ -123,6 +123,42 @@ A reference to any object is typed Ecore's `EObject`
 (`eType="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EObject"`). Its TypeScript type is
 `EObject`, and its type in the generated package is Ecore's `EObject` class.
 
+## Subpackages
+
+The subpackages of a package (`eSubpackages`) are generated with it, each as a package of its own
+(its own package class, factory, Switch and type guards) into a folder named after it, below its
+parent's: `memory/MemoryPackage.ts`, `memory/types/Record.ts`, …, and `memory/deep/…` for a
+subpackage of `memory`. The packages of one file import each other without `package-imports`
+entries, and a relative `package-imports` entry or `internal-from` stays relative to `outputDir` in a
+subpackage too. `internal-from` applies between the packages of one file, as they're generated
+together.
+
+The parent's package class adds its subpackages, so `getESubpackages()` and `getESuperPackage()`
+are as in the file, whichever package is used first: using a subpackage builds its parent too, as
+in EMF. A package without classifiers still gets a package class, with an empty factory and
+Switch, so that the tree stays as in the file; EMF generates nothing for it. As using one package
+builds the whole tree, only the first `init(factory)` of a tree takes a factory; replace the factory
+of another package of the tree with `setEFactoryInstance()`.
+
+Register each package that a model uses by its own nsURI, as with EMF's registry; registering the
+parent doesn't register its subpackages:
+
+```ts
+resourceSet.getPackageRegistry().register(OuterPackageImpl.eINSTANCE);
+resourceSet.getPackageRegistry().register(MemoryPackageImpl.eINSTANCE);
+```
+
+Another `.ecore` file that refers into a subpackage (`eType="ecore:EClass outer.ecore#//memory/Record"`)
+needs a `package-imports` entry for the subpackage's nsURI, such as `"../outer/memory"`.
+
+The generation stops when a subpackage has no nsURI or nsPrefix, when two subpackages of one parent
+have the same name, when two packages of the file have the same nsURI, when two package classes
+would have the same name (a subpackage `model` of a package `model`), or when two generated files
+would have the same path, compared without case (a subpackage `types` and a class `TypesPackage`).
+
+Another template set's `main.njk` runs once per package, too, and the paths of a subpackage's files
+are put below its folder.
+
 ## Generated code
 
 For a package `library` with the classes `Library`, `Writer` and `Book`:

@@ -13,11 +13,13 @@ export const IMPORT_ANNOTATION_SOURCE = 'https://typemf.dev/generator/import';
  *  - `type`: the symbol to import.
  *  - `from`: the module other packages import it from - a module specifier,
  *    used as written (e.g. "@typemf/core"). Applies to an EXTERNAL use:
- *    the element belongs to a package other than the one being generated.
- *  - `internalFrom`: where the package being generated imports it from,
- *    relative to the ROOT of the generated package when it starts with
- *    "./" or "../" (see ImportEntry.from). Applies to an INTERNAL use: the
- *    element belongs to the package being generated. Falls back to `from`.
+ *    the element belongs to a package outside the .ecore file being
+ *    generated.
+ *  - `internalFrom`: where the generated code imports it from, relative to
+ *    the output directory when it starts with "./" or "../" (see
+ *    ImportEntry.from). Applies to an INTERNAL use: the element belongs to
+ *    the package being generated or to another package of its .ecore file
+ *    (#35). Falls back to `from`.
  */
 export interface TypeImportInfo {
   type: string;

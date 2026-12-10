@@ -1,4 +1,5 @@
 import { EClassifier, EPackage } from '@typemf/core';
+import { inSameTree, packageFolder } from './package-tree.js';
 import { TypeImportEntries, TypeImportMapping } from './type-import-mapping.js';
 
 /**
@@ -21,6 +22,12 @@ export interface GenerationContext {
    * the Switch (see typescript-filters.ts, classifierNames), worked out on first use.
    */
   classifierNames: { types: Map<EClassifier, string>; cases: Map<EClassifier, string> } | undefined;
+  /**
+   * The folder of `pkg`'s files below the output directory: `''` for the package of the `.ecore`
+   * file, the names of the subpackages on the way down for a subpackage (#35). Relative import
+   * paths of the options and annotations are relative to the output directory.
+   */
+  folder: string;
 }
 
 export const generationContext: GenerationContext = {
@@ -29,6 +36,7 @@ export const generationContext: GenerationContext = {
   generateEcore: false,
   packageImports: new Map(),
   classifierNames: undefined,
+  folder: '',
 };
 
 /** The generation option for generating Ecore itself (@typemf/core's metamodel). */
@@ -39,8 +47,8 @@ export const TYPE_IMPORTS_OPTION = 'type-imports';
 
 /**
  * The generation option that says where the generated code of each referenced package is: an
- * object from nsURI to either a path starting with "./" or "../", relative to the root of the
- * package being generated, or a module name that exports the package's types and its PackageImpl.
+ * object from nsURI to either a path starting with "./" or "../", relative to the output directory
+ * (also for a subpackage, #35), or a module name that exports the package's types and its PackageImpl.
  */
 export const PACKAGE_IMPORTS_OPTION = 'package-imports';
 
@@ -55,7 +63,13 @@ export function beginGeneration(pkg: EPackage, options: Record<string, unknown>)
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
     )
   );
+  generationContext.folder = packageFolder(pkg);
   generationContext.classifierNames = undefined;
+}
+
+/** Whether a `package-imports` location is a folder (starting with "./" or "../") rather than a module. */
+export function isRelativeLocation(location: string): boolean {
+  return location.startsWith('./') || location.startsWith('../');
 }
 
 function objectOption(value: unknown): Record<string, unknown> {
@@ -69,6 +83,7 @@ export function resetGenerationContext(): void {
   generationContext.generateEcore = false;
   generationContext.packageImports = new Map();
   generationContext.classifierNames = undefined;
+  generationContext.folder = '';
 }
 
 /**
@@ -80,4 +95,14 @@ export function resetGenerationContext(): void {
 export function isExternal(classifier: EClassifier): boolean {
   const owner = classifier.getEPackage();
   return generationContext.pkg !== undefined && owner !== undefined && owner !== generationContext.pkg;
+}
+
+/**
+ * Whether `pkg` is generated somewhere else than the package being generated: not in its tree (#35).
+ * The packages of one tree are generated together into one output directory, so the import
+ * annotations' `internal-from` applies between them, while their classes are still imported as
+ * those of another package (see isExternal).
+ */
+export function isOutsideGeneration(pkg: EPackage | undefined): boolean {
+  return generationContext.pkg !== undefined && pkg !== undefined && !inSameTree(pkg, generationContext.pkg);
 }

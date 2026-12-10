@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { generationContext } from './generation-context.js';
 
 export type ImportLocation = 'root' | 'types' | 'impl' | 'util';
 
@@ -30,9 +31,10 @@ export interface ImportEntry {
    * An explicit module to import `name` from, overriding location/file/
    * foundational entirely - set from a type's import information (see
    * TypeImportMapping). A value starting with "./" or "../" is relative to the
-   * ROOT of the generated package (where {Pkg}Package.ts lives), and gets
-   * re-expressed relative to each importing file's own folder; anything
-   * else is a bare module specifier, used verbatim.
+   * output directory (where the root package's {Pkg}Package.ts lives, also
+   * for a subpackage, #35), and gets re-expressed relative to each importing
+   * file's own folder; anything else is a bare module specifier, used
+   * verbatim.
    */
   from?: string;
 }
@@ -178,8 +180,11 @@ function resolveEntry(
 /** See ImportEntry.from. */
 export function explicitImportSpecifier(from: string, currentLocation: ImportLocation): string {
   if (!from.startsWith('./') && !from.startsWith('../')) return from;
-  const fromDir = posix.join('/pkg', currentLocation === 'root' ? '' : currentLocation);
-  const relative = posix.relative(fromDir, posix.join('/pkg', from));
+  // Relative to the output directory; the current file is in the folder of its package (#35). The
+  // output directory stands at a made-up root deep enough that no `..` of `from` runs past it.
+  const outputDir = '/out'.repeat(from.split('/').filter((segment) => segment === '..').length + 1);
+  const fromDir = posix.join(outputDir, generationContext.folder, currentLocation === 'root' ? '' : currentLocation);
+  const relative = posix.relative(fromDir, posix.join(outputDir, from));
   return relative.startsWith('.') ? relative : `./${relative}`;
 }
 

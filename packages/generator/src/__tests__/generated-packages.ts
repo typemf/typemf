@@ -36,21 +36,24 @@ export const removeTestDir = (dir: string) => rm(dir, { recursive: true, force: 
  * Writes the `.ecore` files `models` (name → content) into `dir`, generates each one with a
  * `package-imports` entry for every other, type-checks the TypeScript and writes the transpiled
  * JavaScript into `copies` folders, so that each copy has its own module instances. Returns the
- * copies' folders.
+ * copies' folders. `moreImports` adds `package-imports` entries per model, such as one for a
+ * subpackage of another model.
  */
 export async function generatePackages(
   dir: string,
   models: Record<string, string>,
-  copies: string[]
+  copies: string[],
+  moreImports: Record<string, Record<string, string>> = {}
 ): Promise<string[]> {
   const names = Object.keys(models);
   for (const name of names) await writeFile(join(dir, `${name}.ecore`), models[name]!, 'utf-8');
   const tsPaths: string[] = [];
   const generated = new Map<string, GeneratedFile[]>();
   for (const name of names) {
-    const imports = Object.fromEntries(
-      names.filter((other) => other !== name).map((other) => [testNsURI(other), `../${other}`])
-    );
+    const imports = {
+      ...Object.fromEntries(names.filter((other) => other !== name).map((other) => [testNsURI(other), `../${other}`])),
+      ...moreImports[name],
+    };
     const files = generate(await loadEcorePackage(join(dir, `${name}.ecore`)), typescriptTemplateSet, {
       'package-imports': imports,
     });

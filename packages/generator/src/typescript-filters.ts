@@ -1,5 +1,12 @@
 import { posix } from 'node:path';
-import { generationContext, isExternal, PACKAGE_IMPORTS_OPTION } from './generation-context.js';
+import {
+  generationContext,
+  isExternal,
+  isOutsideGeneration,
+  isRelativeLocation,
+  PACKAGE_IMPORTS_OPTION,
+} from './generation-context.js';
+import { inSameTree, packageFolder, packageLabel, packageTree } from './package-tree.js';
 import { importCollector } from './import-collector.js';
 import { readImportAnnotations } from './type-import-mapping.js';
 import {
@@ -508,11 +515,11 @@ export function isEcoreEObject(classifier: EClassifier): boolean {
   return isEClass(classifier) && classifier.getName() === 'EObject' && isEcoreClassifier(classifier);
 }
 
-/** Whether `element` belongs to another package than the one being generated. */
-function isOfOtherPackage(element: EObject): boolean {
+/** Whether `element` belongs to a package generated somewhere else: not in the tree being generated (#35). */
+function isOfOtherGeneration(element: EObject): boolean {
   let owner: EObject | undefined = element;
   while (owner !== undefined && !isEPackage(owner)) owner = owner.eContainer();
-  return generationContext.pkg !== undefined && owner !== undefined && owner !== generationContext.pkg;
+  return isOutsideGeneration(owner as EPackage | undefined);
 }
 
 /** Whether `classifier` is one of Ecore's. */
@@ -533,15 +540,25 @@ export function isEcorePackage(pkg: EPackage | undefined): boolean {
  */
 function otherPackageImport(pkg: EPackage, folder: 'types' | 'impl', file: string): string {
   const nsURI = pkg.getNsURI() ?? '';
-  const location = generationContext.packageImports.get(nsURI);
+  const location = inSameTree(pkg, generationContext.pkg!)
+    ? sameTreeLocation(pkg)
+    : generationContext.packageImports.get(nsURI);
   if (location === undefined) {
     throw new Error(
       `The package '${nsURI}' is referenced, but the "${PACKAGE_IMPORTS_OPTION}" option has no entry for it.`
     );
   }
-  if (!location.startsWith('./') && !location.startsWith('../')) return location;
+  if (!isRelativeLocation(location)) return location;
   const path = posix.join(location, folder, `${file}.js`);
   return path.startsWith('.') ? path : `./${path}`;
+}
+
+/**
+ * The folder of `pkg`, a package of the same `.ecore` file as the one being generated (its root, a
+ * subpackage, a sibling), as a `package-imports` location: relative to the output directory (#35).
+ */
+function sameTreeLocation(pkg: EPackage): string {
+  return `./${packageFolder(pkg)}`;
 }
 
 /**
@@ -646,8 +663,10 @@ export interface ResolvedDataTypeText {
  * information (TypeImportMapping: the explicit mapping entry if there is
  * one, else its annotation with source https://typemf.dev/generator/import)
  * says what to import when it is used: its `type` symbol, from `from` if
- * the datatype is EXTERNAL (belongs to a package other than the one being
- * generated) or from `internal-from` (falling back to `from`) if INTERNAL.
+ * the datatype is EXTERNAL (belongs to a package outside the tree being
+ * generated, see isOutsideGeneration) or from `internal-from` (falling back
+ * to `from`) if INTERNAL - also for a datatype of another package of the
+ * same .ecore file, which is generated into the same output directory.
  * If the key that applies is absent, no import is registered - the text is
  * still emitted, so a missing import shows up as a compile error naming
  * the type.
@@ -661,7 +680,7 @@ export function resolveDataTypeTs(dataType: EDataType): ResolvedDataTypeText {
   const { ecoreDataType, ...resolved } = resolveDataTypeText(dataType);
   const own = generationContext.typeImports.lookup(dataType);
   if (own !== undefined) {
-    const source = isExternal(dataType) ? own.from : (own.internalFrom ?? own.from);
+    const source = isOutsideGeneration(dataType.getEPackage()) ? own.from : (own.internalFrom ?? own.from);
     if (source !== undefined) return { ...resolved, importName: own.type, importFrom: source };
     return resolved;
   }
@@ -697,16 +716,17 @@ function resolveDataTypeText(dataType: EDataType): ResolvedDataTypeText & { ecor
  * (`type` = the symbol; `from` / `internal-from` reuse a datatype's detail
  * names, but NOT its external/internal MEANING - see below).
  *
- * The body of an element of the package being generated becomes part of
- * it: `internal-from` applies, falling back to `from`. The body of an
- * element of another package - an operation or feature mixed in from a
- * later supertype of that package (#36) - is copied into this package's
- * code, so its imports come from outside, as a datatype of another
- * package's do (see resolveDataTypeTs): `from` applies. Returns '' - it
+ * The body of an element of the tree being generated (this package or
+ * another package of its .ecore file, #35) becomes part of the generated
+ * code: `internal-from` applies, falling back to `from`. The body of an
+ * element of a package generated elsewhere - an operation or feature
+ * mixed in from a later supertype of that package (#36) - is copied into
+ * this package's code, so its imports come from outside, as a datatype of
+ * another package's do (see resolveDataTypeTs): `from` applies. Returns '' - it
  * is called for its effect, from the template that emits the body.
  */
 export function registerBodyImports(element: EModelElement): string {
-  const external = isOfOtherPackage(element);
+  const external = isOfOtherGeneration(element);
   for (const entry of readImportAnnotations(element)) {
     const source = external ? entry.from : (entry.internalFrom ?? entry.from);
     if (source !== undefined)
@@ -1467,6 +1487,27 @@ export function ucfirst(s: string): string {
 /** The generated Package singleton class name for a package, e.g. "library" -> "LibraryPackage". */
 export function packageClassName(pkg: EPackage): string {
   return `${ucfirst(pkg.getName()!)}Package`;
+}
+
+/**
+ * A message for each package of the tree of `root` whose package class has the name of another
+ * one's, as a subpackage `model` of a package `model`: one would import the other under the same
+ * name. EMF writes qualified names there; TypeMF does not import them under an alias yet (#35).
+ */
+export function findPackageClassCollisions(root: EPackage): string[] {
+  const messages: string[] = [];
+  const byName = new Map<string, EPackage>();
+  for (const pkg of packageTree(root)) {
+    if (!pkg.getName()) continue; // reported as a package with no name
+    const name = packageClassName(pkg);
+    const other = byName.get(name);
+    if (other)
+      messages.push(
+        `${packageLabel(pkg)}: the package class ${name} has the name of the one of ${packageLabel(other)}, which is not supported yet`
+      );
+    else byName.set(name, pkg);
+  }
+  return messages;
 }
 
 export function factoryClassName(pkg: EPackage): string {

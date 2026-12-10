@@ -259,6 +259,11 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
 {% if checks.length > 0 %}
         pkg.checkOtherPackages();
 {% endif %}
+{% if package.getESuperPackage() %}
+        // Builds the package this one is a subpackage of, which adds it to its subpackages, as EMF
+        // builds all packages of a GenModel whichever is used first (#35).
+        void {{ otherPackageClass(package.getESuperPackage()) }}.eINSTANCE;
+{% endif %}
       } catch (e) {
         // A half-built package must not stay published: the next use fails again.
         {{ pkgClass }}Impl._instance = undefined;
@@ -517,6 +522,13 @@ export class {{ pkgClass }}Impl extends EPackageImpl implements {{ pkgClass }} {
     this.setNsURI({{ jsString(package.getNsURI()) }});
     this.setNsPrefix({{ jsString(package.getNsPrefix()) }});
 {{ emitAnnotations("this", package) }}
+{% if package.getESubpackages().size() > 0 %}
+
+    // The subpackages, each generated into a folder of its own (#35).
+{% for sub in package.getESubpackages() %}
+    this.getESubpackages().add({{ otherPackageClass(sub) }}.eINSTANCE);
+{% endfor %}
+{% endif %}
   }
 {% if checks.length > 0 %}
 {% set waitFor = otherSuperTypePackages(package) %}
